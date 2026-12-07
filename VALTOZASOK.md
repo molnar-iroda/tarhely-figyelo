@@ -14,6 +14,11 @@
   - több e-mail oszlop van (pl. „Könyvelő e-mail” és „Könyvelő 2 e-mail”),
   - vagy a cég több sorban szerepel ugyanazzal az adószámmal (soronként egy kolléga).
   Ha az ismétlődő sorban más a cégnév, a program összevonja a címeket, de figyelmeztet, hogy ellenőrizd az adószámot.
+  Adószám nélküli cégnél az azonos nevű sorok vonódnak össze.
+- **Az ügyfél saját e-mail címére nem megy levél**: ha a céglistában az értesítendő kolléga címe mellett
+  „Ügyfél e-mail” vagy „Cég e-mail” oszlop is van, azt a program nem használja (a Cégek lap figyelmeztet rá).
+- **Postafiók-váltás**: ha a portál választógombja nem jelzi, hogy nyitva van-e a lista, a program most az
+  opció láthatóságából dönt, így nem a fél perces végső tartalékkal vált postafiókonként.
 
 ## v0.5.0 – 2026-11-27
 

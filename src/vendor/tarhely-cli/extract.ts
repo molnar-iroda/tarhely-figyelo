@@ -85,3 +85,29 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
 
   return written;
 }
+
+export interface ExtractResult {
+  /** A kibontott fájlok a célmappához képest. */
+  readonly extracted: string[];
+  /** Ha a zip a méret- vagy darabkorlát miatt kibontatlan maradt: az ok. */
+  readonly extractError: string | null;
+}
+
+/**
+ * A letöltött fájl kibontása, ha zip. Túl nagy zipnél nem dob hibát (az minden
+ * futáskor újra hibát adna, és a könyvelő semmit nem kapna): a zip kibontatlanul
+ * marad, az ok az `extractError`-ban. Gyanús útvonalnál továbbra is hibát dob.
+ */
+export function extractIfZip(bytes: Buffer, targetDir: string, extract: boolean): ExtractResult {
+  if (!extract || !isZip(bytes)) {
+    return { extracted: [], extractError: null };
+  }
+  try {
+    return { extracted: extractZip(bytes, targetDir), extractError: null };
+  } catch (error) {
+    if (error instanceof ZipTooLargeError) {
+      return { extracted: [], extractError: error.message };
+    }
+    throw error;
+  }
+}
