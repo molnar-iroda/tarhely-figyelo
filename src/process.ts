@@ -132,6 +132,7 @@ async function buildRecord(entry: IndexEntry, options: ProcessOptions): Promise<
     ...(ocr || ocrIncomplete ? { deadlineOcr: true } : {}),
     dir: entry.dir,
     files,
+    ...(entry.extractError === undefined ? {} : { extractError: entry.extractError }),
     skipReason,
     emailStatus: skipReason === null ? "fuggo" : "kihagyva",
     emailError: null,

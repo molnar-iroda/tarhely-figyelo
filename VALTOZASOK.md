@@ -12,6 +12,26 @@
   összetevőt igényel, a program jelzi, hogy azt a rendszergazdának kell telepítenie.
 - Ehhez a verzióhoz még egyszer teljes telepítés kell (az új indító miatt); utána a frissítés a programon belül megy.
 
+## v0.5.1 – 2026-12-07
+
+### Javítások
+
+- **Túl nagy zip a tárhelyen** (Juli 12-03-i jelzése, 27532636): ha a letöltött zip kibontva 200 MB-nál nagyobb
+  (vagy 2000-nél több fájlt tartalmaz), a levél már nem ragad letöltési hibában, amely minden futáskor újra
+  hibalevelet küldött. A zip kibontatlanul a levél mappájában marad, a könyvelő pedig értesítést kap, amely
+  megírja, miért nincs kibontva és hol találja a gépen.
+- **Egy céghez több értesítendő kolléga** (Juli 12-02-i jelzése): eddig csak az első kolléga kapta meg a levelet.
+  Most mindegyik megkapja, akár
+  - ugyanabban a cellában vannak a címek, pontosvesszővel elválasztva (ez eddig is működött),
+  - több e-mail oszlop van (pl. „Könyvelő e-mail” és „Könyvelő 2 e-mail”),
+  - vagy a cég több sorban szerepel ugyanazzal az adószámmal (soronként egy kolléga).
+  Ha az ismétlődő sorban más a cégnév, a program összevonja a címeket, de figyelmeztet, hogy ellenőrizd az adószámot.
+  Adószám nélküli cégnél az azonos nevű sorok vonódnak össze.
+- **Az ügyfél saját e-mail címére nem megy levél**: ha a céglistában az értesítendő kolléga címe mellett
+  „Ügyfél e-mail” vagy „Cég e-mail” oszlop is van, azt a program nem használja (a Cégek lap figyelmeztet rá).
+- **Postafiók-váltás**: ha a portál választógombja nem jelzi, hogy nyitva van-e a lista, a program most az
+  opció láthatóságából dönt, így nem a fél perces végső tartalékkal vált postafiókonként.
+
 ## v0.5.0 – 2026-11-27
 
 ### Újdonságok

@@ -75,6 +75,17 @@ describe("e-mail", () => {
     assert.match(mail.text, /nincs csatolva: felhivas\.pdf/);
   });
 
+  it("kibontatlan, túl nagy zipnél megírja az okot és a zip helyét", () => {
+    const { config, tarhelyDir, letter } = letterSetup();
+    const mail = composeLetterMail(
+      { ...letter, extractError: "A zip kibontott mérete meghaladja a 200 MB-os korlátot." },
+      config,
+      tarhelyDir
+    );
+    assert.match(mail.text, /zip nincs kibontva \(A zip kibontott mérete meghaladja a 200 MB-os korlátot\.\)/);
+    assert.match(mail.text, /Az eredeti zip helye:/);
+  });
+
   it("próbafutásnál .eml fájlba ír", async () => {
     const { config, tarhelyDir, letter } = letterSetup();
     const dir = tempDir("eml");

@@ -46,6 +46,8 @@ export interface LetterRecord {
   readonly dir: string;
   /** A csatolandó fájlok a levél mappájához képest. */
   readonly files: readonly string[];
+  /** A zip a méretkorlát miatt nincs kibontva (régi rekordokban hiányzik). */
+  readonly extractError?: string;
   readonly skipReason: string | null;
   emailStatus: EmailStatus;
   emailError: string | null;

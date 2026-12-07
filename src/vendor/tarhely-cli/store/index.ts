@@ -19,6 +19,8 @@ export interface IndexEntry {
   /** Az eredeti letöltött fájl neve a mappán belül. */
   readonly file: string;
   readonly extracted: readonly string[];
+  /** Ha a zip a méretkorlát miatt kibontatlan maradt: az ok (régi bejegyzésekben hiányzik). */
+  readonly extractError?: string;
   readonly downloadedAt: string;
 }
 
