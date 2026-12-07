@@ -17,6 +17,7 @@ import {
   codePackageName,
   compareVersions,
   createUpdater,
+  defaultSelfTest,
   dependencyKey,
   findApprovedUpdate,
   installCodePackage,
@@ -47,14 +48,14 @@ function release(version: string, options: { approved?: boolean; prerelease?: bo
   };
 }
 
-function fakeFetch(releases: Release[], key = KEY) {
+function fakeFetch(releases: Release[], key = KEY, kodcsere = true) {
   return async (url: string): Promise<unknown> => {
     if (url.includes("/releases?")) {
       return releases;
     }
     const match = /\/(\d+\.\d+\.\d+)\/jovahagyas\.json$/.exec(url);
     if (match) {
-      return { verzio: match[1], jovahagyta: "Egervári Attila", idopont: "2026-12-07T11:00:00Z", fuggosegek: key };
+      return { verzio: match[1], jovahagyta: "Egervári Attila", idopont: "2026-12-07T11:00:00Z", fuggosegek: key, kodcsere };
     }
     throw new Error(`váratlan cím: ${url}`);
   };
@@ -170,6 +171,7 @@ describe("frissítés (kódcsere)", () => {
         programDir,
         fetchJson: fakeFetch([release("0.6.0", { digest: sha(good) })], key),
         fetchBytes: async () => bytes,
+        selfTest: async () => "0.6.0",
         now: () => new Date("2026-12-07T12:00:00Z")
       });
 
@@ -205,6 +207,7 @@ describe("frissítés (kódcsere)", () => {
       programDir: join(base, "p"),
       fetchJson: fakeFetch([release("0.6.0")]),
       fetchBytes: async () => assert.fail("nem tölthet le"),
+      selfTest: async () => assert.fail("nem indíthat"),
       now: () => new Date()
     };
     const updater = createUpdater(deps);
@@ -214,5 +217,68 @@ describe("frissítés (kódcsere)", () => {
     const view = await dev.view();
     assert.equal(view.telepitheto, false);
     assert.match(view.akadaly ?? "", /fejlesztői/);
+  });
+
+  it("ha az új verzió nem indul el a gépen: visszaállás, és többet nem próbálkozik", async () => {
+    const base = fakeBase();
+    const programDir = join(tempDir("frissites-tiltott"), "program");
+    await installCodePackage(codePackage("0.5.5"), programDir, "0.5.5", base);
+    const previous = readFileSync(join(programDir, "aktiv.json"), "utf8");
+    const good = codePackage("0.6.0");
+    let ready = 0;
+    const updater = createUpdater({
+      current: "0.5.5",
+      baseDir: base,
+      programDir,
+      fetchJson: fakeFetch([release("0.6.0", { digest: sha(good) })]),
+      fetchBytes: async () => good,
+      selfTest: async () => "Hozzáférés megtagadva",
+      now: () => new Date("2026-12-07T12:00:00Z")
+    });
+    await updater.view();
+    updater.install(() => (ready += 1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const view = await updater.view();
+    assert.equal(view.allapot, "hiba");
+    assert.match(view.hiba ?? "", /nem indult el/);
+    assert.equal(ready, 0);
+    assert.equal(readFileSync(join(programDir, "aktiv.json"), "utf8"), previous);
+    assert.ok(!existsSync(join(programDir, "0.6.0")));
+    const again = createUpdater({
+      current: "0.5.5",
+      baseDir: base,
+      programDir,
+      fetchJson: fakeFetch([release("0.6.0", { digest: sha(good) })]),
+      fetchBytes: async () => good,
+      selfTest: async () => "0.6.0",
+      now: () => new Date()
+    });
+    const blocked = await again.view();
+    assert.equal(blocked.telepitheto, false);
+    assert.match(blocked.akadaly ?? "", /nem működik/);
+  });
+
+  it("központi kapcsoló: ha a kódcsere ki van kapcsolva, csak jelzi az új verziót", async () => {
+    const base = fakeBase();
+    const updater = createUpdater({
+      current: "0.5.0",
+      baseDir: base,
+      programDir: join(base, "p"),
+      fetchJson: fakeFetch([release("0.6.0")], KEY, false),
+      fetchBytes: async () => assert.fail("nem tölthet le"),
+      selfTest: async () => assert.fail("nem indíthat"),
+      now: () => new Date()
+    });
+    const view = await updater.view();
+    assert.equal(view.ajanlat?.verzio, "0.6.0");
+    assert.equal(view.telepitheto, false);
+    assert.match(view.akadaly ?? "", /központilag/);
+  });
+
+  it("a valódi próbaindítás a frissített verziót jelenti", async () => {
+    const data = tempDir("frissites-proba");
+    const programDir = join(data, "program");
+    await installCodePackage(codePackage("97.0.0"), programDir, "97.0.0", ROOT);
+    assert.equal(await defaultSelfTest(ROOT, programDir), "97.0.0");
   });
 });

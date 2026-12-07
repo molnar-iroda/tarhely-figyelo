@@ -159,10 +159,14 @@ jobs:
           NAME="$(gh api "users/$LOGIN" --jq '.name // .login')"
           V="${GITHUB_REF_NAME#v}"
           KULCS="$(node telepito/fuggosegek.mjs)"
-          jq -n --arg v "$V" --arg n "$NAME" --arg l "$LOGIN" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg k "$KULCS" \
-            '{verzio: $v, jovahagyta: $n, github: $l, idopont: $t, fuggosegek: $k}' > jovahagyas.json
+          # FRISSITES_KODCSERE=nem (Settings → Secrets and variables → Actions → Variables): a programok nem
+          # cserélnek kódot, csak jelzik, hogy a rendszergazda (Intune) telepíti az új verziót.
+          if [ "$FRISSITES_KODCSERE" = "nem" ]; then KC=false; else KC=true; fi
+          jq -n --arg v "$V" --arg n "$NAME" --arg l "$LOGIN" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg k "$KULCS" --argjson kc "$KC" \
+            '{verzio: $v, jovahagyta: $n, github: $l, idopont: $t, fuggosegek: $k, kodcsere: $kc}' > jovahagyas.json
           cat jovahagyas.json
           gh release upload "$GITHUB_REF_NAME" jovahagyas.json --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
         env:
           GH_TOKEN: ${{ github.token }}
+          FRISSITES_KODCSERE: ${{ vars.FRISSITES_KODCSERE }}

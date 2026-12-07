@@ -576,6 +576,12 @@ Ha egy verzió **más függőségeket** kér (`package.json` „dependencies”;
 számolja), a kódcsere nem elég: a program kiírja, hogy a teljes telepítőt a rendszergazdának kell telepítenie.
 Ilyenkor az új telepítés után a régebbi letöltött kódot az indító már nem használja (csak a telepítettnél újabbat).
 
+Tartalék, ha a kódcsere nem megengedett vagy nem működik: (1) élesítés előtt a program próbaindítja az új
+verziót (`indito.ts --verzio`); ha nem az új verziót jelenti (pl. a gép nem engedi futni), visszaáll, és azon a gépen
+többet nem próbálkozik, hanem kiírja, hogy a rendszergazda telepíti; (2) központi kapcsoló: a `FRISSITES_KODCSERE=nem`
+repóváltozóval a jóváhagyott kiadásokat a programok csak jelzik. A teljes telepítés Intune-nal:
+[docs/INTUNE.md](docs/INTUNE.md).
+
 Beállítás (egyszer, a repó adminja): **Settings → Environments → New environment** → név:
 `frissites-jovahagyas` → **Required reviewers**: a rendszergazda (és helyettese; elég egyikük jóváhagyása) →
 *Prevent self-review* bekapcsolva → **Deployment branches and tags**: *Selected* → szabály: `v*` (tag). A

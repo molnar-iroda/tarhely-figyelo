@@ -9,6 +9,7 @@
 // böngészővel és függőségekkel. Ha egy új verzió más függőségeket kér (pl. új Node-os
 // összetevőt), a kódcsere nem elég: azt a rendszergazdának kell telepítenie.
 
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -46,6 +47,8 @@ export interface Offer {
   readonly jovahagyasIdeje: string;
   /** A kiadás függőség-kulcsa: ha eltér a telepítettől, csak teljes telepítéssel frissíthető. */
   readonly fuggosegek: string;
+  /** false: a rendszergazda központilag (Intune) telepíti, a programon belüli kódcsere ki van kapcsolva. */
+  readonly kodcsere: boolean;
   readonly csomag: { readonly nev: string; readonly url: string; readonly meret: number; readonly sha256: string };
 }
 
@@ -194,6 +197,7 @@ export async function findApprovedUpdate(current: string, fetchJson: FetchJson):
       jovahagyta: typeof approval.jovahagyta === "string" && approval.jovahagyta !== "" ? approval.jovahagyta : "ismeretlen",
       jovahagyasIdeje: typeof approval.idopont === "string" ? approval.idopont : "",
       fuggosegek: approval.fuggosegek,
+      kodcsere: approval.kodcsere !== false,
       csomag: { nev: pack.name, url: pack.browser_download_url, meret: pack.size, sha256 }
     };
   }
@@ -234,6 +238,26 @@ export interface UpdateView {
   readonly hiba: string | null;
 }
 
+/** A frissített kód próbaindítása (`--verzio`): ha a gép nem engedi futni, nem élesítjük. */
+export type SelfTest = (baseDir: string, programDir: string) => Promise<string>;
+
+export const defaultSelfTest: SelfTest = (baseDir, programDir) =>
+  new Promise((resolveTest) => {
+    execFile(
+      process.execPath,
+      [join(baseDir, "src", "indito.ts"), "--verzio"],
+      {
+        cwd: baseDir,
+        timeout: 60_000,
+        windowsHide: true,
+        env: { ...process.env, TARHELY_BEALLITASOK: join(dirname(programDir), "beallitasok.json") }
+      },
+      (_error, stdout) => resolveTest(String(stdout).trim())
+    );
+  });
+
+const BLOCKED_FILE = "kodcsere-nem-mukodik.json";
+
 export interface UpdaterDeps {
   readonly current: string;
   /** A telepített program mappája (node_modules, telepitett.txt). */
@@ -241,6 +265,7 @@ export interface UpdaterDeps {
   readonly programDir: string;
   readonly fetchJson: FetchJson;
   readonly fetchBytes: FetchBytes;
+  readonly selfTest: SelfTest;
   readonly now: () => Date;
 }
 
@@ -275,6 +300,12 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     if (!existsSync(join(deps.baseDir, "telepitett.txt"))) {
       return "Ez nem telepített példány (fejlesztői mappából fut), itt git-tel frissíts.";
     }
+    if (offer !== null && !offer.kodcsere) {
+      return "Ezt a verziót a rendszergazda központilag telepíti (a programon belüli frissítés ki van kapcsolva); nincs teendőd.";
+    }
+    if (existsSync(join(deps.programDir, BLOCKED_FILE))) {
+      return "Ezen a gépen a programon belüli frissítés nem működik (a rendszer nem engedte elindulni az új verziót), ezért a frissítést a rendszergazda telepíti.";
+    }
     const base = readPackage(deps.baseDir);
     if (offer !== null && (base === null || base.key !== offer.fuggosegek)) {
       return "Ez a verzió új összetevőket igényel, ezért a programon belül nem frissíthető: a teljes telepítőt a rendszergazdának kell telepítenie.";
@@ -302,7 +333,26 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       if (sha256 !== current.csomag.sha256.toLowerCase()) {
         throw new Error("A letöltött kódcsomag ujjlenyomata nem egyezik a kiadáséval, ezért nem telepítem. Próbáld újra később.");
       }
+      const activePath = join(deps.programDir, "aktiv.json");
+      const previous = existsSync(activePath) ? readFileSync(activePath) : null;
       await installCodePackage(bytes, deps.programDir, current.verzio, deps.baseDir);
+      const reported = await deps.selfTest(deps.baseDir, deps.programDir);
+      if (reported !== current.verzio) {
+        // Visszaállás: a korábbi (vagy a telepített) verzió fut tovább, és ezen a gépen többet nem próbálkozunk.
+        if (previous === null) {
+          rmSync(activePath, { force: true });
+        } else {
+          writeFileSync(activePath, previous);
+        }
+        rmSync(join(deps.programDir, current.verzio), { recursive: true, force: true });
+        writeFileSync(
+          join(deps.programDir, BLOCKED_FILE),
+          `${JSON.stringify({ verzio: current.verzio, idopont: deps.now().toISOString(), kimenet: reported.slice(0, 500) })}\n`
+        );
+        throw new Error(
+          "Az új verzió nem indult el ezen a gépen (valószínűleg a rendszer nem engedi a felhasználói mappából futtatni). A régi verzió fut tovább; a frissítést a rendszergazda telepíti."
+        );
+      }
       phase = "kesz";
       onReady();
     } catch (error) {

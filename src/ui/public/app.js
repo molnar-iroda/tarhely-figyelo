@@ -582,7 +582,7 @@ function renderUpdate(u) {
     offer ? h("strong", {}, `Új verzió: v${offer.verzio}`) : h("strong", {}, "Frissítés"),
     offer ? h("small", {}, `Jóváhagyta: ${offer.jovahagyta}${offer.jovahagyasIdeje ? `, ${fmtTime(offer.jovahagyasIdeje)}` : ""}`) : null,
     u.allapot === "hiba" && u.hiba ? h("small", { style: "color:#ffb3ad" }, u.hiba) : null,
-    offer ? h("button", { class: "btn small", onclick: () => showUpdate(u) }, "Részletek és frissítés") : null);
+    offer ? h("button", { class: "btn small", onclick: () => showUpdate(u) }, u.telepitheto ? "Részletek és frissítés" : "Részletek") : null);
 }
 
 async function showUpdate(u) {

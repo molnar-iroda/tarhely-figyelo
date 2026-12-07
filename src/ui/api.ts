@@ -24,7 +24,7 @@ import {
 import { keyring } from "../secrets.ts";
 import { loadState, writeFileAtomic } from "../state.ts";
 import { localDate } from "../time.ts";
-import { createUpdater, defaultFetchBytes, defaultFetchJson, installDir, programDirOf, type Updater } from "../update.ts";
+import { createUpdater, defaultFetchBytes, defaultFetchJson, defaultSelfTest, installDir, programDirOf, type Updater } from "../update.ts";
 import { VERSION } from "../version.ts";
 import type { Credentials, CredentialStore, KeyringAdapter } from "../vendor/tarhely-cli/store/credentials.ts";
 import { type OperationName, type OperationRequest, type Operations } from "./operations.ts";
@@ -112,6 +112,7 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
       programDir: programDirOf(partial.configPath),
       fetchJson: defaultFetchJson,
       fetchBytes: defaultFetchBytes,
+      selfTest: defaultSelfTest,
       now: () => new Date()
     }),
     requestExit: () => {},
