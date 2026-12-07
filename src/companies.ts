@@ -133,10 +133,17 @@ export async function loadCompanyList(path: string): Promise<CompanyList> {
   // e-mail oszlop is felismerhető.
   let headerRow = 0;
   let columns = new Map<Field, number>();
+  // Több e-mail oszlop is lehet (pl. „Könyvelő e-mail”, „Könyvelő 2 e-mail”):
+  // mindegyik címet beolvassuk.
+  let emailColumns: number[] = [];
   for (let rowNumber = 1; rowNumber <= Math.min(5, sheet.rowCount); rowNumber += 1) {
     const found = new Map<Field, number>();
+    const foundEmails: number[] = [];
     sheet.getRow(rowNumber).eachCell((cell, column) => {
       const field = fieldOfHeader(cellText(cell.value));
+      if (field === "emails") {
+        foundEmails.push(column);
+      }
       if (field !== null && !found.has(field)) {
         found.set(field, column);
       }
@@ -144,6 +151,7 @@ export async function loadCompanyList(path: string): Promise<CompanyList> {
     if (found.has("name") && found.has("emails")) {
       headerRow = rowNumber;
       columns = found;
+      emailColumns = foundEmails;
       break;
     }
   }
@@ -169,7 +177,7 @@ export async function loadCompanyList(path: string): Promise<CompanyList> {
     const name = read(row, "name");
     const taxNumber = read(row, "taxNumber");
     const accountant = read(row, "accountant");
-    const rawEmails = parseEmails(read(row, "emails"));
+    const rawEmails = emailColumns.flatMap((column) => parseEmails(cellText(row.getCell(column).value)));
     if (name === "" && taxNumber === "" && rawEmails.length === 0) {
       continue;
     }
@@ -177,7 +185,7 @@ export async function loadCompanyList(path: string): Promise<CompanyList> {
       warnings.push(`${rowNumber}. sor: hiányzik a cég neve, a sort kihagytam.`);
       continue;
     }
-    const emails = rawEmails.filter((email) => EMAIL.test(email));
+    const emails = [...new Set(rawEmails.filter((email) => EMAIL.test(email)))];
     for (const bad of rawEmails.filter((email) => !EMAIL.test(email))) {
       warnings.push(`${rowNumber}. sor (${name}): érvénytelen e-mail cím: ${bad}`);
     }
@@ -202,9 +210,23 @@ export async function loadCompanyList(path: string): Promise<CompanyList> {
     if (torzsszam !== null) {
       const existing = byTorzsszam.get(torzsszam);
       if (existing !== undefined) {
-        warnings.push(
-          `${rowNumber}. sor (${name}): a törzsszám (${torzsszam}) már szerepel a ${existing.row}. sorban, ezt a sort kihagytam.`
-        );
+        // Ugyanaz a cég több sorban (pl. két értesítendő kolléga): a címeket
+        // összevonjuk, mindenki megkapja a levelet.
+        const merged: Company = {
+          ...existing,
+          accountant:
+            accountant === "" || existing.accountant.split(", ").includes(accountant)
+              ? existing.accountant
+              : `${existing.accountant}, ${accountant}`,
+          emails: [...new Set([...existing.emails, ...emails])]
+        };
+        companies[companies.indexOf(existing)] = merged;
+        if (normalizeName(name) !== normalizeName(existing.name)) {
+          warnings.push(
+            `${rowNumber}. sor (${name}): a törzsszám (${torzsszam}) már szerepel a ${existing.row}. sorban (${existing.name}), de más cégnévvel – az e-mail címeket összevontam, ellenőrizd az adószámot!`
+          );
+        }
+        byTorzsszam.set(torzsszam, merged);
         continue;
       }
       byTorzsszam.set(torzsszam, company);

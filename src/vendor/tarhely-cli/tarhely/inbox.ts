@@ -7,7 +7,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { extractZip, isZip } from "../extract.ts";
+import { extractZip, isZip, ZipTooLargeError } from "../extract.ts";
 import type { StepFn } from "../kau/login.ts";
 import type { Session } from "../session.ts";
 import { appendIndex, type IndexEntry, knownIds, readIndex } from "../store/index.ts";
@@ -221,8 +221,21 @@ async function downloadOne(
   mkdirSync(absolute, { recursive: true, mode: 0o700 });
   writeFileSync(join(absolute, file.name), file.bytes, { mode: 0o600 });
 
-  const extracted =
-    options.extract && isZip(file.bytes) ? extractZip(file.bytes, join(absolute, "kibontva")) : [];
+  // Túl nagy zipnél a levelet nem hagyjuk letöltési hibában (az minden
+  // futáskor újra hibát adna): a zip a mappában marad, és a könyvelő
+  // értesítést kap róla, hogy a gépen találja.
+  let extracted: string[] = [];
+  let extractError: string | null = null;
+  if (options.extract && isZip(file.bytes)) {
+    try {
+      extracted = extractZip(file.bytes, join(absolute, "kibontva"));
+    } catch (error) {
+      if (!(error instanceof ZipTooLargeError)) {
+        throw error;
+      }
+      extractError = error.message;
+    }
+  }
 
   const entry: IndexEntry = {
     eid,
@@ -237,6 +250,7 @@ async function downloadOne(
     dir,
     file: file.name,
     extracted: extracted.map((name) => join("kibontva", name)),
+    ...(extractError === null ? {} : { extractError }),
     downloadedAt: now().toISOString()
   };
   writeFileSync(join(absolute, "meta.json"), `${JSON.stringify(entry, null, 2)}\n`, {

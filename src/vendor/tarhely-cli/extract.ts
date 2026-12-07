@@ -11,6 +11,18 @@ const ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 const MAX_ENTRIES = 2000;
 
+/**
+ * A zip túl nagy vagy túl sok bejegyzésű a biztonságos kibontáshoz. Ilyenkor
+ * a letöltés nem hiba: az eredeti zip a levél mappájában marad, csak nincs
+ * kibontva.
+ */
+export class ZipTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ZipTooLargeError";
+  }
+}
+
 export function isZip(bytes: Buffer): boolean {
   return bytes.length >= 4 && bytes.subarray(0, 4).equals(ZIP_SIGNATURE);
 }
@@ -46,7 +58,7 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
     filter(info) {
       entryCount += 1;
       if (entryCount > MAX_ENTRIES) {
-        throw new Error("A zip bejegyzésszáma meghaladja a 2000-es korlátot.");
+        throw new ZipTooLargeError("A zip bejegyzésszáma meghaladja a 2000-es korlátot.");
       }
       if (info.name.endsWith("/")) {
         return false;
@@ -56,7 +68,7 @@ export function extractZip(bytes: Buffer, targetDir: string): string[] {
       }
       total += info.originalSize;
       if (total > MAX_TOTAL_BYTES) {
-        throw new Error("A zip kibontott mérete meghaladja a 200 MB-os korlátot.");
+        throw new ZipTooLargeError("A zip kibontott mérete meghaladja a 200 MB-os korlátot.");
       }
       return true;
     }
