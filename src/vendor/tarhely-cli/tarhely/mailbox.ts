@@ -85,7 +85,12 @@ async function clickOption(
     await waitForSpinner(page);
     await dismissModals(page, 3_000);
     const expanded = await selector.getAttribute("aria-expanded").catch(() => null);
-    if (expanded === "false") {
+    // Ha a gombon nincs aria-expanded, a lista nyitottságát az opció
+    // láthatóságából tudjuk; különben minden kísérlet csukott listán futna,
+    // és csak a végső tartalék váltana (postafiókonként fél perc).
+    const closed =
+      expanded === "false" || (expanded === null && !(await option.isVisible().catch(() => false)));
+    if (closed) {
       await selector.click({ timeout: 15_000 }).catch((error: unknown) => {
         lastError = error;
       });

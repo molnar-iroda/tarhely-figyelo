@@ -132,6 +132,9 @@ export function composeLetterMail(
     attachments.length > 0
       ? `Csatolva: ${attachments.map((item) => item.filename).join(", ")}.`
       : "A dokumentum nincs csatolva.",
+    record.extractError === undefined
+      ? ""
+      : `A tárhelyről letöltött zip nincs kibontva (${record.extractError}). Az eredeti zip helye: ${letterDir}`,
     skipped.length > 0
       ? `Méretkorlát vagy hiba miatt nincs csatolva: ${skipped.join(", ")}. Helye: ${letterDir}`
       : "",

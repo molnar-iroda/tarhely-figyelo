@@ -46,16 +46,36 @@ describe("céglista", () => {
     );
     const pelda = companies[0];
     assert.equal(pelda?.torzsszam, "12345678");
-    assert.deepEqual(pelda?.emails, ["anna@example.com"]);
-    assert.equal(pelda?.accountant, "Minta Anna");
+    // a 12345678 második sora (más névvel) összevonva: mindkét kolléga megkapja
+    assert.deepEqual(pelda?.emails, ["anna@example.com", "cili@example.com"]);
+    assert.equal(pelda?.accountant, "Minta Anna, Próba Cili");
     assert.deepEqual(companies[1]?.emails, ["bela@example.com", "iroda@example.com"]);
     // könyvelő neve nélkül az e-mail cím a felelős
     assert.equal(companies[2]?.accountant, "dora@example.com");
 
     assert.equal(warnings.length, 4);
-    assert.ok(warnings.some((warning) => warning.includes("törzsszám (12345678) már szerepel")));
+    assert.ok(warnings.some((warning) => warning.includes("törzsszám (12345678) már szerepel") && warning.includes("összevontam")));
     assert.ok(warnings.some((warning) => warning.includes("Címtelen Zrt.")));
     assert.ok(warnings.some((warning) => warning.includes("érvénytelen e-mail cím: nem-email")));
+  });
+
+  it("egy céghez több kolléga: ismétlődő sor és több e-mail oszlop", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "ceglista-")), "ketto.xlsx");
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Ügyfelek");
+    sheet.addRow(["Cég neve", "Adószám", "Könyvelő", "Könyvelő e-mail", "Könyvelő 2 e-mail"]);
+    sheet.addRow(["Példa Kft.", "12345678-2-41", "Minta Anna", "anna@example.com", "bela@example.com"]);
+    sheet.addRow(["Példa Kft.", "12345678-2-41", "Teszt Cili", "cili@example.com", "anna@example.com"]);
+    sheet.addRow(["Másik Bt.", "87654321-1-13", "Teszt Béla", "", "bela@example.com"]);
+    await workbook.xlsx.writeFile(path);
+    const { companies, warnings } = await loadCompanyList(path);
+
+    assert.deepEqual(warnings, []);
+    assert.equal(companies.length, 2);
+    assert.deepEqual(companies[0]?.emails, ["anna@example.com", "bela@example.com", "cili@example.com"]);
+    assert.equal(companies[0]?.accountant, "Minta Anna, Teszt Cili");
+    assert.deepEqual(companies[1]?.emails, ["bela@example.com"]);
+    assert.equal(matchByMailbox("12345678 (Példa Kft)", companies), companies[0]);
   });
 
   it("a minta céglista betölthető", async () => {
