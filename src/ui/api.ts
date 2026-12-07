@@ -24,6 +24,8 @@ import {
 import { keyring } from "../secrets.ts";
 import { loadState, writeFileAtomic } from "../state.ts";
 import { localDate } from "../time.ts";
+import { createUpdater, defaultDownload, defaultFetchJson, defaultSpawnDetached, type Updater } from "../update.ts";
+import { VERSION } from "../version.ts";
 import type { Credentials, CredentialStore, KeyringAdapter } from "../vendor/tarhely-cli/store/credentials.ts";
 import { type OperationName, type OperationRequest, type Operations } from "./operations.ts";
 
@@ -44,6 +46,10 @@ export interface ApiDeps {
   readonly schedule: ScheduleDeps;
   readonly openPath: (path: string) => void;
   readonly now: () => Date;
+  /** A programon belüli frissítés (jóváhagyott kiadások). */
+  readonly updater: Updater;
+  /** A felület leállítása (a frissítés telepítése előtt). */
+  readonly requestExit: () => void;
 }
 
 export interface Api {
@@ -97,6 +103,19 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
     },
     openPath: defaultOpenPath,
     now: () => new Date(),
+    updater: createUpdater({
+      current: VERSION,
+      projectDir: partial.projectDir,
+      workDir: join(dirname(resolve(partial.configPath)), "frissites"),
+      platform: process.platform,
+      arch: process.arch,
+      fetchJson: defaultFetchJson,
+      download: defaultDownload,
+      spawnDetached: defaultSpawnDetached,
+      now: () => new Date(),
+      pid: process.pid
+    }),
+    requestExit: () => {},
     ...partial
   };
   const configPath = resolve(deps.configPath);
@@ -560,6 +579,22 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
         case "POST /api/utemezes/torles":
           removeSchedule(deps.schedule);
           return await scheduleView();
+        case "GET /api/frissites":
+          return ok(await deps.updater.view(query.get("most") === "1"));
+        case "POST /api/frissites": {
+          if (deps.operations.view().running) {
+            return bad("Most fut egy művelet; a frissítést a végén indítsd el.", 409);
+          }
+          const lock = lockPath();
+          if (lock !== null && existsSync(lock)) {
+            return bad("Most fut egy (ütemezett) letöltés; a frissítést a végén indítsd el.", 409);
+          }
+          try {
+            return ok(deps.updater.install(() => setTimeout(deps.requestExit, 1500)));
+          } catch (error) {
+            return bad(describeError(error), 409);
+          }
+        }
         case "POST /api/zar-torles": {
           if (deps.operations.view().running) {
             return bad("Most fut egy művelet.", 409);

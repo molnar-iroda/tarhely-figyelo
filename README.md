@@ -556,5 +556,25 @@ git tag v0.5.0 && git push --tags   # előbb állítsd át a package.json verzi�
 Parancssor nélkül: GitHub → **Releases → Draft a new release** → *Choose a tag*: új címke (pl. `v0.5.0`), cél: `main`
 → **Publish release**. A munkafolyamat kb. 10 perc alatt felölti a három telepítőt és a VALTOZASOK.md szerinti leírást.
 
+**Jóváhagyás és frissítés a programon belül.** A kiadás először *Pre-release* („jóváhagyásra vár”). A
+`jovahagyas` lépés a `frissites-jovahagyas` környezetben fut, amelynek kötelező jóváhagyója a rendszergazda: a
+GitHub e-mailt küld neki, és a futás oldalán a **Review deployments → Approve and deploy** gombbal hagyja jóvá. Ekkor
+a kiadás *Latest* lesz, és kap egy `jovahagyas.json` fájlt (ki és mikor hagyta jóvá). A telepített programok
+(`src/update.ts`) 6 óránként és a felület megnyitásakor megnézik a kiadásokat, és **csak a `jovahagyas.json`-nal
+ellátott** újabb verziót ajánlják fel a felület bal oldalán. A „Frissítés most” letölti a géphez illő telepítőt,
+ellenőrzi a SHA-256 ujjlenyomatát (a GitHub által közölt értékkel), majd a felület leállása után egy
+segédfolyamat telepíti (Windows: csendes, felhasználónkénti telepítés, az ütemezéshez nem nyúl; Mac: az
+alkalmazás cseréje a DMG-ből), és újra megnyitja a felületet. Futó letöltés közben nem frissít.
+
+Beállítás (egyszer, a repó adminja): **Settings → Environments → New environment** → név:
+`frissites-jovahagyas` → **Required reviewers**: a rendszergazda (és helyettese; elég egyikük jóváhagyása) →
+*Prevent self-review* bekapcsolva → **Deployment branches and tags**: *Selected* → szabály: `v*` (tag). A
+jóváhagyóknak GitHub-fiók kell. Ha a környezetnek nincs jóváhagyója, a lépés hibával leáll, a kiadás
+*Pre-release* marad, és a programok nem ajánlják fel: jóváhagyás nélkül nem jut ki frissítés.
+
+Macen a programon belüli frissítéshez a felhasználónak írási joga kell legyen az alkalmazás mappájához. A
+`/Applications` mappához csak rendszergazdának van, ezért rendszergazda nélküli gépen a programot a felhasználó
+saját **`~/Applications`** mappájába kell telepíteni (egyszer); onnan a frissítés már jog nélkül is megy.
+
 A letöltött iratok, a beállítások és a táblák nem kerülhetnek a repóba (lásd
 `.gitignore`); tesztekben csak kitalált adat szerepelhet.

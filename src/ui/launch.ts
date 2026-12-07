@@ -103,6 +103,12 @@ export async function runUi(options: LaunchOptions): Promise<number> {
         cliPath: join(PROJECT_DIR, "src", "cli.ts"),
         configPath: resolve(options.configPath),
         port: options.port + offset,
+        deps: {
+          requestExit: () => {
+            say("Frissítés: a felület leáll, a telepítés után újra megnyílik.");
+            stop();
+          }
+        },
         onIdle: () => {
           say("Hosszú tétlenség után leállok. Az asztali ikonnal újra megnyitható.");
           stop();

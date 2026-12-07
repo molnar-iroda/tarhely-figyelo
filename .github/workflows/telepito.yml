@@ -114,15 +114,46 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           printf '\n---\n\n**Letöltés:** Windows: `Tarhely-figyelo-Windows-%s.exe` · Mac (M-chip): `Tarhely-figyelo-Mac-AppleSilicon-%s.dmg` · Mac (Intel): `Tarhely-figyelo-Mac-Intel-%s.dmg`. Frissítés: futtasd/húzd a régi fölé, az adatok megmaradnak.\n' "$V" "$V" "$V" >> jegyzet.md
           cat jegyzet.md
-      - name: Kiadás létrehozása
+      - name: Kiadás létrehozása (jóváhagyásra vár)
         # Ha a kiadást a GitHub felületén hozták létre (Releases → Draft a new release, új címkével),
-        # a telepítőket és a leírást ahhoz tölti fel.
+        # a telepítőket és a leírást ahhoz tölti fel. A kiadás „Pre-release” marad, amíg a
+        # rendszergazda jóvá nem hagyja (lásd a „jovahagyas” lépést); addig a programok nem ajánlják fel.
         run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" telepitok/* --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file jegyzet.md
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file jegyzet.md --prerelease
           else
-            gh release create "$GITHUB_REF_NAME" telepitok/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file jegyzet.md
+            gh release create "$GITHUB_REF_NAME" telepitok/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file jegyzet.md --prerelease
           fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  jovahagyas:
+    # A rendszergazda (Attila) jóváhagyása: a „frissites-jovahagyas” környezetnek kötelező
+    # jóváhagyója van (Settings → Environments). A GitHub e-mailben szól neki; a jóváhagyás után
+    # a kiadás „Latest” lesz, és kap egy jovahagyas.json fájlt: a programok csak az ilyen
+    # kiadást ajánlják fel frissítésre.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [kiadas]
+    runs-on: ubuntu-latest
+    environment: frissites-jovahagyas
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Jóváhagyás rögzítése és a kiadás élesítése
+        run: |
+          LOGIN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" --jq '[.[] | select(.state == "approved") | .user.login] | last // empty')"
+          if [ -z "$LOGIN" ]; then
+            echo "Nincs rögzített jóváhagyás: a „frissites-jovahagyas” környezethez nincs kötelező jóváhagyó beállítva (Settings → Environments). A kiadás Pre-release marad, a programok nem ajánlják fel." >&2
+            exit 1
+          fi
+          NAME="$(gh api "users/$LOGIN" --jq '.name // .login')"
+          V="${GITHUB_REF_NAME#v}"
+          jq -n --arg v "$V" --arg n "$NAME" --arg l "$LOGIN" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{verzio: $v, jovahagyta: $n, github: $l, idopont: $t}' > jovahagyas.json
+          cat jovahagyas.json
+          gh release upload "$GITHUB_REF_NAME" jovahagyas.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
         env:
           GH_TOKEN: ${{ github.token }}
