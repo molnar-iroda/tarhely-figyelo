@@ -88,9 +88,7 @@ ln -s /Applications "$DMG_DIR/Applications"
 cat > "$DMG_DIR/OLVASD-EL.txt" <<'TXT'
 Tárhely-figyelő telepítése
 
-1. Húzd a Tarhely-figyelo ikont az Applications mappára. Ha a gépen nem vagy rendszergazda, és a programon
-   belül szeretnéd frissíteni, inkább a saját Alkalmazások mappádba tedd (~/Applications: Finder > Ugrás >
-   Saját mappa > Alkalmazások; ha nincs, hozd létre): oda a frissítés rendszergazda nélkül is telepíthető.
+1. Húzd a Tarhely-figyelo ikont az Applications mappára.
 2. Az első megnyitáskor a Mac figyelmeztethet, mert a program nincs Apple-aláírással ellátva:
    - nyisd meg a Rendszerbeállítások > Adatvédelem és biztonság oldalt, görgess le, és kattints
      a „Megnyitás mindenképp” gombra a Tarhely-figyelo mellett; vagy

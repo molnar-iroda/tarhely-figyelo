@@ -4,11 +4,13 @@
 
 ### Új
 
-- **Frissítés a programon belül, rendszergazdai jóváhagyással.** Az új verzió kiadás után „jóváhagyásra vár”;
-  a rendszergazda e-mailt kap a GitHubtól, és egy gombbal jóváhagyja. Ezután a kezelőfelület bal oldalán
-  megjelenik: „Új verzió: v… – Jóváhagyta: …”, és a **Frissítés most** gombbal letölthető és telepíthető
-  (Windowson rendszergazdai jog nélkül; Macen, ha a program a saját `~/Applications` mappában van). A
-  telepítő ujjlenyomatát a program ellenőrzi; a beállítások, levelek és az ütemezés megmaradnak.
+- **Frissítés a programon belül, rendszergazdai jóváhagyással, telepítő nélkül.** Az új verzió kiadás után
+  „jóváhagyásra vár”; a rendszergazda e-mailt kap a GitHubtól, és egy gombbal jóváhagyja. Ezután a kezelőfelület
+  bal oldalán megjelenik: „Új verzió: v… – Jóváhagyta: …”, és a **Frissítés most** gombbal pár másodperc alatt
+  frissíthető. Nem futtat telepítőt, és nem kell hozzá rendszergazdai jog: az ellenőrzött (SHA-256) új programkód a
+  felhasználói adatmappába kerül, és a program a következő indítástól azt használja. Ha egy verzió új
+  összetevőt igényel, a program jelzi, hogy azt a rendszergazdának kell telepítenie.
+- Ehhez a verzióhoz még egyszer teljes telepítés kell (az új indító miatt); utána a frissítés a programon belül megy.
 
 ## v0.5.0 – 2026-11-27
 

@@ -1,24 +1,26 @@
-// Frissítés a programon belül. Csak olyan kiadást ajánlunk fel, amelyet a
-// rendszergazda (Attila) jóváhagyott: a jóváhagyás után a kiadás-folyamat egy
-// „jovahagyas.json” fájlt tesz a kiadáshoz, és a program csak az ilyen kiadásokat
-// látja. A telepítőt letöltjük, az ujjlenyomatát (SHA-256) a GitHub által közölt
-// értékkel ellenőrizzük, majd egy különálló segédfolyamat a felület leállása után
-// telepíti (Windows: csendes telepítés; Mac: az alkalmazás cseréje), és újra
-// megnyitja a felületet. A beállítások és a letöltött levelek nem a program
-// mappájában vannak, így megmaradnak.
+// Frissítés a programon belül, telepítő nélkül. Csak olyan kiadást ajánlunk fel,
+// amelyet a rendszergazda (Attila) jóváhagyott: a jóváhagyás után a kiadás-folyamat
+// egy „jovahagyas.json” fájlt tesz a kiadáshoz, és a program csak az ilyen kiadást látja.
+//
+// A frissítés nem futtat telepítőt, és nem ír a program mappájába (ahhoz rendszergazdai
+// jog kellhet). A kiadás „kódcsomagját” (a program szkriptjei, néhány száz KB) a
+// felhasználó adatmappájába bontjuk ki (…/Tarhely-figyelo/program/<verzió>), és az
+// indító (src/indito.ts) a következő indítástól ezt futtatja a telepített Node-dal,
+// böngészővel és függőségekkel. Ha egy új verzió más függőségeket kér (pl. új Node-os
+// összetevőt), a kódcsere nem elég: azt a rendszergazdának kell telepítenie.
 
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { describeError } from "./errors.ts";
 
 export const REPO = "molnar-iroda/tarhely-figyelo";
 export const APPROVAL_ASSET = "jovahagyas.json";
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const MAX_PACKAGE_BYTES = 50 * 1024 * 1024;
+
+export const codePackageName = (version: string) => `Tarhely-figyelo-program-${version}.zip`;
 
 export interface ReleaseAsset {
   readonly name: string;
@@ -33,14 +35,7 @@ export interface Release {
   readonly prerelease: boolean;
   readonly body?: string | null;
   readonly html_url: string;
-  readonly published_at?: string | null;
   readonly assets: readonly ReleaseAsset[];
-}
-
-export interface Approval {
-  readonly verzio: string;
-  readonly jovahagyta: string;
-  readonly idopont: string;
 }
 
 export interface Offer {
@@ -49,7 +44,9 @@ export interface Offer {
   readonly oldal: string;
   readonly jovahagyta: string;
   readonly jovahagyasIdeje: string;
-  readonly telepito: { readonly nev: string; readonly url: string; readonly meret: number; readonly sha256: string };
+  /** A kiadás függőség-kulcsa: ha eltér a telepítettől, csak teljes telepítéssel frissíthető. */
+  readonly fuggosegek: string;
+  readonly csomag: { readonly nev: string; readonly url: string; readonly meret: number; readonly sha256: string };
 }
 
 /** Számszerű verzió-összehasonlítás („0.10.0” > „0.9.3”); a „v” előtag nem számít. */
@@ -66,44 +63,110 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** A gépnek megfelelő telepítő neve (a telepito.yml kiadás-lépése így nevezi el). */
-export function installerNameFor(platform: NodeJS.Platform, arch: string, version: string): string | null {
-  if (platform === "win32") {
-    return `Tarhely-figyelo-Windows-${version}.exe`;
-  }
-  if (platform === "darwin") {
-    return `Tarhely-figyelo-Mac-${arch === "arm64" ? "AppleSilicon" : "Intel"}-${version}.dmg`;
-  }
-  return null;
+/**
+ * A futtatáshoz szükséges függőségek ujjlenyomata a package.json „dependencies”
+ * részéből. Ugyanezt számolja a kiadás-folyamat is (telepito/fuggosegek.mjs).
+ */
+export function dependencyKey(packageJson: { dependencies?: Record<string, string> }): string {
+  const entries = Object.entries(packageJson.dependencies ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex").slice(0, 16);
 }
 
-function parseApproval(value: unknown, version: string): Approval | null {
-  if (typeof value !== "object" || value === null) {
+function readPackage(dir: string): { version: string; key: string } | null {
+  try {
+    const parsed = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { version?: unknown; dependencies?: Record<string, string> };
+    return typeof parsed.version === "string" ? { version: parsed.version, key: dependencyKey(parsed) } : null;
+  } catch {
     return null;
   }
-  const record = value as Record<string, unknown>;
-  if (typeof record.verzio !== "string" || record.verzio.replace(/^v/, "") !== version) {
+}
+
+/** A telepített program mappája (az indító adja meg, ha frissített kód fut). */
+export function installDir(projectDir: string): string {
+  return process.env.TARHELY_ALAP ?? projectDir;
+}
+
+/** A letöltött kódcsomagok helye: a beállítások mellett, a felhasználó adatmappájában. */
+export const programDirOf = (configPath: string) => join(dirname(resolve(configPath)), "program");
+
+/**
+ * A futtatandó frissített kód mappája, ha van érvényes: újabb a telepítettnél, ugyanazokkal
+ * a függőségekkel, és megvan a belépési pontja. Különben null (a telepített kód fut).
+ */
+export function activeOverride(baseDir: string, programDir: string): string | null {
+  const base = readPackage(baseDir);
+  if (base === null) {
     return null;
   }
-  return {
-    verzio: version,
-    jovahagyta: typeof record.jovahagyta === "string" && record.jovahagyta !== "" ? record.jovahagyta : "ismeretlen",
-    idopont: typeof record.idopont === "string" ? record.idopont : ""
-  };
+  try {
+    const active = JSON.parse(readFileSync(join(programDir, "aktiv.json"), "utf8")) as { verzio?: unknown };
+    if (typeof active.verzio !== "string" || !/^\d+\.\d+\.\d+$/.test(active.verzio)) {
+      return null;
+    }
+    const dir = join(programDir, active.verzio);
+    const pkg = readPackage(dir);
+    if (pkg === null || pkg.version !== active.verzio || compareVersions(pkg.version, base.version) <= 0 || pkg.key !== base.key) {
+      return null;
+    }
+    return existsSync(join(dir, "src", "cli.ts")) ? dir : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Kicsomagolja és élesíti a kódcsomagot; a következő indítástól ez fut. */
+export async function installCodePackage(zip: Uint8Array, programDir: string, version: string, baseDir: string): Promise<string> {
+  const { unzipSync } = await import("fflate");
+  const files = unzipSync(zip);
+  const pkgBytes = files["package.json"];
+  if (pkgBytes === undefined || files["src/cli.ts"] === undefined) {
+    throw new Error("A kódcsomag hiányos.");
+  }
+  const pkg = JSON.parse(Buffer.from(pkgBytes).toString("utf8")) as { version?: string; dependencies?: Record<string, string> };
+  const base = readPackage(baseDir);
+  if (pkg.version !== version) {
+    throw new Error(`A kódcsomag verziója (${pkg.version ?? "?"}) nem egyezik a kiadáséval (${version}).`);
+  }
+  if (base === null || dependencyKey(pkg) !== base.key) {
+    throw new Error("Ez a verzió új összetevőket igényel, ezért csak teljes telepítéssel frissíthető (rendszergazda).");
+  }
+  mkdirSync(programDir, { recursive: true });
+  const target = join(programDir, version);
+  const staging = `${target}.uj`;
+  rmSync(staging, { recursive: true, force: true });
+  for (const [name, content] of Object.entries(files)) {
+    if (name.endsWith("/")) {
+      continue;
+    }
+    const path = resolve(staging, name);
+    if (relative(staging, path).startsWith("..") || path === staging || !path.startsWith(staging + sep)) {
+      throw new Error(`Érvénytelen fájlnév a kódcsomagban: ${name}`);
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+  // A függőségeket a telepített példányéból használjuk (Windowson „junction”: nem kell hozzá jog).
+  symlinkSync(join(baseDir, "node_modules"), join(staging, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  rmSync(target, { recursive: true, force: true });
+  renameSync(staging, target);
+  const active = join(programDir, "aktiv.json");
+  writeFileSync(`${active}.uj`, `${JSON.stringify({ verzio: version, telepitve: new Date().toISOString() })}\n`);
+  renameSync(`${active}.uj`, active);
+  // A régebbi letöltött verziókat töröljük (a mostanit és az eggyel korábbit megtartjuk).
+  const versions = readdirSync(programDir)
+    .filter((name) => /^\d+\.\d+\.\d+$/.test(name))
+    .sort(compareVersions);
+  for (const old of versions.slice(0, -2)) {
+    rmSync(join(programDir, old), { recursive: true, force: true });
+  }
+  return target;
 }
 
 export type FetchJson = (url: string) => Promise<unknown>;
+export type FetchBytes = (url: string) => Promise<Uint8Array>;
 
-/**
- * A legújabb jóváhagyott kiadás, ha újabb a futó verziónál, és van hozzá telepítő
- * erre a gépre; különben null.
- */
-export async function findApprovedUpdate(
-  current: string,
-  fetchJson: FetchJson,
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-): Promise<Offer | null> {
+/** A legújabb jóváhagyott kiadás, ha újabb a futó verziónál; különben null. */
+export async function findApprovedUpdate(current: string, fetchJson: FetchJson): Promise<Offer | null> {
   const releases = (await fetchJson(`https://api.github.com/repos/${REPO}/releases?per_page=20`)) as Release[];
   if (!Array.isArray(releases)) {
     throw new Error("A GitHub válasza nem értelmezhető.");
@@ -115,133 +178,51 @@ export async function findApprovedUpdate(
   for (const release of candidates) {
     const version = release.tag_name.replace(/^v/, "");
     const approvalAsset = release.assets.find((asset) => asset.name === APPROVAL_ASSET);
-    const name = installerNameFor(platform, arch, version);
-    const installer = release.assets.find((asset) => asset.name === name);
-    const sha256 = installer?.digest?.startsWith("sha256:") ? installer.digest.slice("sha256:".length) : null;
-    if (approvalAsset === undefined || installer === undefined || sha256 === null) {
+    const pack = release.assets.find((asset) => asset.name === codePackageName(version));
+    const sha256 = pack?.digest?.startsWith("sha256:") ? pack.digest.slice("sha256:".length) : null;
+    if (approvalAsset === undefined || pack === undefined || sha256 === null) {
       continue;
     }
-    const approval = parseApproval(await fetchJson(approvalAsset.browser_download_url), version);
-    if (approval === null) {
+    const approval = (await fetchJson(approvalAsset.browser_download_url)) as Record<string, unknown> | null;
+    if (approval === null || typeof approval !== "object" || approval.verzio !== version || typeof approval.fuggosegek !== "string") {
       continue;
     }
     return {
       verzio: version,
       jegyzet: (release.body ?? "").split(/\n---\n/)[0]?.trim() ?? "",
       oldal: release.html_url,
-      jovahagyta: approval.jovahagyta,
-      jovahagyasIdeje: approval.idopont,
-      telepito: { nev: installer.name, url: installer.browser_download_url, meret: installer.size, sha256 }
+      jovahagyta: typeof approval.jovahagyta === "string" && approval.jovahagyta !== "" ? approval.jovahagyta : "ismeretlen",
+      jovahagyasIdeje: typeof approval.idopont === "string" ? approval.idopont : "",
+      fuggosegek: approval.fuggosegek,
+      csomag: { nev: pack.name, url: pack.browser_download_url, meret: pack.size, sha256 }
     };
   }
   return null;
 }
 
+const HEADERS = { accept: "application/vnd.github+json", "user-agent": "tarhely-figyelo" };
+
 export async function defaultFetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "tarhely-figyelo" },
-    signal: AbortSignal.timeout(20_000)
-  });
+  const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
     throw new Error(`A frissítések lekérdezése nem sikerült (HTTP ${response.status}).`);
   }
   return response.json();
 }
 
-export type Download = (url: string, destination: string, onProgress: (done: number) => void) => Promise<string>;
-
-/** Letölti a fájlt, és visszaadja a SHA-256 ujjlenyomatát (hexában). */
-export async function defaultDownload(url: string, destination: string, onProgress: (done: number) => void): Promise<string> {
-  const response = await fetch(url, { headers: { "user-agent": "tarhely-figyelo" }, redirect: "follow" });
-  if (!response.ok || response.body === null) {
-    throw new Error(`A telepítő letöltése nem sikerült (HTTP ${response.status}).`);
+export async function defaultFetchBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { headers: { "user-agent": "tarhely-figyelo" }, signal: AbortSignal.timeout(120_000) });
+  if (!response.ok) {
+    throw new Error(`A kódcsomag letöltése nem sikerült (HTTP ${response.status}).`);
   }
-  const hash = createHash("sha256");
-  let done = 0;
-  const source = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>);
-  source.on("data", (chunk: Buffer) => {
-    hash.update(chunk);
-    done += chunk.length;
-    onProgress(done);
-  });
-  await pipeline(source, createWriteStream(destination));
-  return hash.digest("hex");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > MAX_PACKAGE_BYTES) {
+    throw new Error("A kódcsomag gyanúsan nagy, nem telepítem.");
+  }
+  return bytes;
 }
 
-/** Hol és hogyan telepíthető a frissítés ezen a gépen; ha sehogy, az ok. */
-export function installTarget(projectDir: string, platform: NodeJS.Platform): { ok: true; appDir: string } | { ok: false; reason: string } {
-  if (!existsSync(join(projectDir, "telepitett.txt"))) {
-    return { ok: false, reason: "Ez nem telepített példány (fejlesztői mappából fut), itt git-tel frissíts." };
-  }
-  if (platform === "win32") {
-    return { ok: true, appDir: projectDir };
-  }
-  if (platform === "darwin") {
-    const appDir = resolve(projectDir, "..", "..");
-    if (!appDir.endsWith(".app")) {
-      return { ok: false, reason: "Nem találom a Tarhely-figyelo.app alkalmazást." };
-    }
-    try {
-      accessSync(dirname(appDir), constants.W_OK);
-    } catch {
-      return {
-        ok: false,
-        reason: `Ezen a felhasználón nincs írási jog a(z) ${dirname(appDir)} mappához, ezért a frissítést rendszergazdának kell telepítenie.`
-      };
-    }
-    return { ok: true, appDir };
-  }
-  return { ok: false, reason: "Ezen a rendszeren a programon belüli frissítés nem támogatott." };
-}
-
-const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`;
-
-/** A telepítést végző segédfolyamat parancsa: megvárja a felület leállását, telepít, és újra megnyitja a felületet. */
-export function installerCommand(
-  platform: NodeJS.Platform,
-  file: string,
-  appDir: string,
-  waitPid: number,
-  logFile: string
-): { command: string; args: string[] } {
-  if (platform === "win32") {
-    // /MERGETASKS=!utemezes: a meglévő ütemezéshez nem nyúl (az előző telepítéskor választott
-    // „asztali ikon” megmarad). A telepítő felhasználónként telepít, rendszergazdai jog nem kell.
-    const script = [
-      `Wait-Process -Id ${waitPid} -Timeout 120 -ErrorAction SilentlyContinue`,
-      `$p = Start-Process -FilePath ${psQuote(file)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/MERGETASKS=!utemezes',${psQuote(`/LOG=${logFile}`)} -Wait -PassThru`,
-      `Start-Process -FilePath 'wscript.exe' -ArgumentList ${psQuote(`"${join(appDir, "felulet.vbs")}"`)}`
-    ].join("; ");
-    return { command: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", script] };
-  }
-  // macOS: a DMG-ből az új alkalmazást a régi mellé másoljuk, aztán cseréljük; ha a csere
-  // nem sikerül, a régi marad. A letöltést a program végezte (nem böngésző), így nincs
-  // karanténjelzés, a Gatekeeper nem kérdez rá.
-  const script = `
-pid="$1"; dmg="$2"; app="$3"; log="$4"
-exec >>"$log" 2>&1
-echo "== $(date) frissítés: $dmg"
-while kill -0 "$pid" 2>/dev/null; do sleep 1; done
-mnt="$(mktemp -d /tmp/tarhely-frissites.XXXXXX)"
-if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg"; then
-  rm -rf "$app.uj" "$app.regi"
-  if ditto "$mnt/Tarhely-figyelo.app" "$app.uj" && mv "$app" "$app.regi"; then
-    if mv "$app.uj" "$app"; then rm -rf "$app.regi"; echo "kész"; else mv "$app.regi" "$app"; echo "a csere nem sikerült, a régi verzió maradt"; fi
-  else
-    rm -rf "$app.uj"; echo "a másolás nem sikerült, a régi verzió maradt"
-  fi
-  hdiutil detach "$mnt" -quiet || hdiutil detach "$mnt" -force -quiet
-else
-  echo "a DMG nem csatolható"
-fi
-rmdir "$mnt" 2>/dev/null
-xattr -dr com.apple.quarantine "$app" 2>/dev/null
-open "$app"
-`;
-  return { command: "/bin/sh", args: ["-c", script, "tarhely-frissites", String(waitPid), file, appDir, logFile] };
-}
-
-export type UpdatePhase = "nincs" | "letoltes" | "telepites" | "hiba";
+export type UpdatePhase = "nincs" | "telepites" | "kesz" | "hiba";
 
 export interface UpdateView {
   readonly jelenlegi: string;
@@ -250,32 +231,23 @@ export interface UpdateView {
   readonly telepitheto: boolean;
   readonly akadaly: string | null;
   readonly allapot: UpdatePhase;
-  readonly letoltve: number;
   readonly hiba: string | null;
 }
 
 export interface UpdaterDeps {
   readonly current: string;
-  readonly projectDir: string;
-  /** Ide kerül a letöltött telepítő és a telepítés naplója. */
-  readonly workDir: string;
-  readonly platform: NodeJS.Platform;
-  readonly arch: string;
+  /** A telepített program mappája (node_modules, telepitett.txt). */
+  readonly baseDir: string;
+  readonly programDir: string;
   readonly fetchJson: FetchJson;
-  readonly download: Download;
-  readonly spawnDetached: (command: string, args: string[]) => void;
+  readonly fetchBytes: FetchBytes;
   readonly now: () => Date;
-  readonly pid: number;
 }
 
 export interface Updater {
   view(force?: boolean): Promise<UpdateView>;
-  /** Letölti és ellenőrzi a telepítőt, elindítja a segédfolyamatot; utána a felületnek le kell állnia. */
+  /** Letölti, ellenőrzi és élesíti a kódcsomagot; utána a felületnek újra kell indulnia. */
   install(onReady: () => void): UpdateView;
-}
-
-export function defaultSpawnDetached(command: string, args: string[]): void {
-  spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 
 export function createUpdater(deps: UpdaterDeps): Updater {
@@ -283,7 +255,6 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   let offer: Offer | null = null;
   let checkError: string | null = null;
   let phase: UpdatePhase = "nincs";
-  let downloaded = 0;
   let failure: string | null = null;
 
   async function refresh(force: boolean): Promise<void> {
@@ -293,48 +264,46 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     }
     checkedAt = now;
     try {
-      offer = await findApprovedUpdate(deps.current, deps.fetchJson, deps.platform, deps.arch);
+      offer = await findApprovedUpdate(deps.current, deps.fetchJson);
       checkError = null;
     } catch (error) {
       checkError = describeError(error);
     }
   }
 
+  function obstacle(): string | null {
+    if (!existsSync(join(deps.baseDir, "telepitett.txt"))) {
+      return "Ez nem telepített példány (fejlesztői mappából fut), itt git-tel frissíts.";
+    }
+    const base = readPackage(deps.baseDir);
+    if (offer !== null && (base === null || base.key !== offer.fuggosegek)) {
+      return "Ez a verzió új összetevőket igényel, ezért a programon belül nem frissíthető: a teljes telepítőt a rendszergazdának kell telepítenie.";
+    }
+    return null;
+  }
+
   function snapshot(): UpdateView {
-    const target = installTarget(deps.projectDir, deps.platform);
+    const reason = obstacle();
     return {
       jelenlegi: deps.current,
       ellenorizve: checkedAt?.toISOString() ?? null,
       ajanlat: offer,
-      telepitheto: target.ok,
-      akadaly: target.ok ? null : target.reason,
+      telepitheto: reason === null,
+      akadaly: reason,
       allapot: phase,
-      letoltve: downloaded,
       hiba: failure ?? checkError
     };
   }
 
-  async function run(current: Offer, appDir: string, onReady: () => void): Promise<void> {
+  async function run(current: Offer, onReady: () => void): Promise<void> {
     try {
-      mkdirSync(deps.workDir, { recursive: true });
-      for (const old of readdirSync(deps.workDir)) {
-        if (old !== basename(current.telepito.nev) && /\.(exe|dmg|resz)$/.test(old)) {
-          rmSync(join(deps.workDir, old), { force: true });
-        }
+      const bytes = await deps.fetchBytes(current.csomag.url);
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      if (sha256 !== current.csomag.sha256.toLowerCase()) {
+        throw new Error("A letöltött kódcsomag ujjlenyomata nem egyezik a kiadáséval, ezért nem telepítem. Próbáld újra később.");
       }
-      const file = join(deps.workDir, basename(current.telepito.nev));
-      const partial = `${file}.resz`;
-      const sha256 = await deps.download(current.telepito.url, partial, (done) => {
-        downloaded = done;
-      });
-      if (sha256.toLowerCase() !== current.telepito.sha256.toLowerCase()) {
-        rmSync(partial, { force: true });
-        throw new Error("A letöltött telepítő ujjlenyomata nem egyezik a kiadáséval, ezért nem telepítem. Próbáld újra később.");
-      }
-      renameSync(partial, file);
-      phase = "telepites";
-      const { command, args } = installerCommand(deps.platform, file, appDir, deps.pid, join(deps.workDir, "frissites.log"));
-      deps.spawnDetached(command, args);
+      await installCodePackage(bytes, deps.programDir, current.verzio, deps.baseDir);
+      phase = "kesz";
       onReady();
     } catch (error) {
       phase = "hiba";
@@ -344,26 +313,25 @@ export function createUpdater(deps: UpdaterDeps): Updater {
 
   return {
     async view(force = false) {
-      if (phase !== "letoltes" && phase !== "telepites") {
+      if (phase !== "telepites" && phase !== "kesz") {
         await refresh(force);
       }
       return snapshot();
     },
     install(onReady) {
-      if (phase === "letoltes" || phase === "telepites") {
+      if (phase === "telepites" || phase === "kesz") {
         return snapshot();
       }
-      const target = installTarget(deps.projectDir, deps.platform);
       if (offer === null) {
         throw new Error("Nincs jóváhagyott új verzió.");
       }
-      if (!target.ok) {
-        throw new Error(target.reason);
+      const reason = obstacle();
+      if (reason !== null) {
+        throw new Error(reason);
       }
-      phase = "letoltes";
-      downloaded = 0;
+      phase = "telepites";
       failure = null;
-      void run(offer, target.appDir, onReady);
+      void run(offer, onReady);
       return snapshot();
     }
   };

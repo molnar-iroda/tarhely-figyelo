@@ -107,6 +107,13 @@ jobs:
           mv Tarhely-figyelo-mac-arm64-"$V".dmg Tarhely-figyelo-Mac-AppleSilicon-"$V".dmg
           mv Tarhely-figyelo-mac-x64-"$V".dmg Tarhely-figyelo-Mac-Intel-"$V".dmg
           ls -la
+      - name: Kódcsomag a programon belüli frissítéshez (telepítő nélkül)
+        # Csak a program szkriptjei: a felhasználó gépén a telepített Node, böngésző és függőségek futtatják.
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          zip -qr "telepitok/Tarhely-figyelo-program-$V.zip" src package.json package-lock.json beallitasok.minta.json \
+            UTMUTATO.md README.md VALTOZASOK.md LICENSE THIRD_PARTY.md
+          unzip -l "telepitok/Tarhely-figyelo-program-$V.zip" | tail -1
       - name: Kiadási jegyzet a VALTOZASOK.md-ből
         run: |
           awk -v v="## $GITHUB_REF_NAME " 'index($0, v) == 1 { on = 1; next } on && /^## / { exit } on' VALTOZASOK.md > jegyzet.md
@@ -132,7 +139,7 @@ jobs:
     # A rendszergazda (Attila) jóváhagyása: a „frissites-jovahagyas” környezetnek kötelező
     # jóváhagyója van (Settings → Environments). A GitHub e-mailben szól neki; a jóváhagyás után
     # a kiadás „Latest” lesz, és kap egy jovahagyas.json fájlt: a programok csak az ilyen
-    # kiadást ajánlják fel frissítésre.
+    # kiadást ajánlják fel frissítésre (a Tarhely-figyelo-program-<verzió>.zip kódcsomaggal).
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [kiadas]
     runs-on: ubuntu-latest
@@ -141,6 +148,7 @@ jobs:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@v4
       - name: Jóváhagyás rögzítése és a kiadás élesítése
         run: |
           LOGIN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" --jq '[.[] | select(.state == "approved") | .user.login] | last // empty')"
@@ -150,8 +158,9 @@ jobs:
           fi
           NAME="$(gh api "users/$LOGIN" --jq '.name // .login')"
           V="${GITHUB_REF_NAME#v}"
-          jq -n --arg v "$V" --arg n "$NAME" --arg l "$LOGIN" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{verzio: $v, jovahagyta: $n, github: $l, idopont: $t}' > jovahagyas.json
+          KULCS="$(node telepito/fuggosegek.mjs)"
+          jq -n --arg v "$V" --arg n "$NAME" --arg l "$LOGIN" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg k "$KULCS" \
+            '{verzio: $v, jovahagyta: $n, github: $l, idopont: $t, fuggosegek: $k}' > jovahagyas.json
           cat jovahagyas.json
           gh release upload "$GITHUB_REF_NAME" jovahagyas.json --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest

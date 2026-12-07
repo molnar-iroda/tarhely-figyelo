@@ -559,22 +559,28 @@ Parancssor nélkül: GitHub → **Releases → Draft a new release** → *Choose
 **Jóváhagyás és frissítés a programon belül.** A kiadás először *Pre-release* („jóváhagyásra vár”). A
 `jovahagyas` lépés a `frissites-jovahagyas` környezetben fut, amelynek kötelező jóváhagyója a rendszergazda: a
 GitHub e-mailt küld neki, és a futás oldalán a **Review deployments → Approve and deploy** gombbal hagyja jóvá. Ekkor
-a kiadás *Latest* lesz, és kap egy `jovahagyas.json` fájlt (ki és mikor hagyta jóvá). A telepített programok
-(`src/update.ts`) 6 óránként és a felület megnyitásakor megnézik a kiadásokat, és **csak a `jovahagyas.json`-nal
-ellátott** újabb verziót ajánlják fel a felület bal oldalán. A „Frissítés most” letölti a géphez illő telepítőt,
-ellenőrzi a SHA-256 ujjlenyomatát (a GitHub által közölt értékkel), majd a felület leállása után egy
-segédfolyamat telepíti (Windows: csendes, felhasználónkénti telepítés, az ütemezéshez nem nyúl; Mac: az
-alkalmazás cseréje a DMG-ből), és újra megnyitja a felületet. Futó letöltés közben nem frissít.
+a kiadás *Latest* lesz, és kap egy `jovahagyas.json` fájlt (ki, mikor, és a függőségek kulcsa).
+
+A frissítés **telepítő nélkül** megy (sok gépen tiltott a telepítők futtatása, és a programmappához
+rendszergazdai jog kellhet). A kiadás a telepítők mellett egy kódcsomagot is tartalmaz
+(`Tarhely-figyelo-program-<verzió>.zip`: csak a `src` és a `package.json`, néhány száz KB). A telepített program
+(`src/update.ts`) a felület megnyitásakor és 6 óránként megnézi a kiadásokat, és **csak a `jovahagyas.json`-nal
+ellátott** újabb verziót ajánlja fel a felület bal oldalán. A „Frissítés most” letölti a kódcsomagot, ellenőrzi a
+SHA-256 ujjlenyomatát (a GitHub által közölt értékkel), és a felhasználó adatmappájába bontja ki
+(`%APPDATA%\Tarhely-figyelo\program\<verzió>`, Macen `~/Library/Application Support/Tarhely-figyelo/program/<verzió>`),
+majd a felület újraindul. Az indítók (`tarhely.cmd`, `tarhely.sh`) a `src/indito.ts`-t futtatják: ha ott újabb,
+érvényes kód van, azt indítja a telepített Node-dal, böngészővel és `node_modules`-szal (az ütemezett futás is),
+különben a telepített kódot. Új .exe nem fut, a programmappába nem ír.
+
+Ha egy verzió **más függőségeket** kér (`package.json` „dependencies”; a kulcsot a `telepito/fuggosegek.mjs`
+számolja), a kódcsere nem elég: a program kiírja, hogy a teljes telepítőt a rendszergazdának kell telepítenie.
+Ilyenkor az új telepítés után a régebbi letöltött kódot az indító már nem használja (csak a telepítettnél újabbat).
 
 Beállítás (egyszer, a repó adminja): **Settings → Environments → New environment** → név:
 `frissites-jovahagyas` → **Required reviewers**: a rendszergazda (és helyettese; elég egyikük jóváhagyása) →
 *Prevent self-review* bekapcsolva → **Deployment branches and tags**: *Selected* → szabály: `v*` (tag). A
 jóváhagyóknak GitHub-fiók kell. Ha a környezetnek nincs jóváhagyója, a lépés hibával leáll, a kiadás
 *Pre-release* marad, és a programok nem ajánlják fel: jóváhagyás nélkül nem jut ki frissítés.
-
-Macen a programon belüli frissítéshez a felhasználónak írási joga kell legyen az alkalmazás mappájához. A
-`/Applications` mappához csak rendszergazdának van, ezért rendszergazda nélküli gépen a programot a felhasználó
-saját **`~/Applications`** mappájába kell telepíteni (egyszer); onnan a frissítés már jog nélkül is megy.
 
 A letöltött iratok, a beállítások és a táblák nem kerülhetnek a repóba (lásd
 `.gitignore`); tesztekben csak kitalált adat szerepelhet.

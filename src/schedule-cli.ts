@@ -2,13 +2,14 @@
 // telepítő is ezt használja).
 
 import { join, resolve } from "node:path";
-
 import { fileURLToPath } from "node:url";
 
 import { defaultConfigPath } from "./config.ts";
 import { applySchedule, DEFAULT_TIMES, removeSchedule, scheduleState, setScheduleEnabled, systemDeps } from "./schedule.ts";
+import { installDir } from "./update.ts";
 
-const PROJECT_DIR = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
+// Frissített kód futásakor is a telepített indítót ütemezzük (az választja ki a kódot).
+const PROJECT_DIR = installDir(resolve(fileURLToPath(new URL(".", import.meta.url)), ".."));
 
 export function runSchedule(args: readonly string[]): number {
   const say = (message: string) => process.stdout.write(`${message}\n`);

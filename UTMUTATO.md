@@ -61,9 +61,8 @@ Mac-specifikus tudnivalók:
 - Az adataid: `~/Library/Application Support/Tarhely-figyelo` (Finderben: Ugrás → Ugrás a mappához). A napló:
   a kezelőfelület **Napló** oldala.
 - **Frissítés:** ha a rendszergazda jóváhagyott egy új verziót, a kezelőfelület bal oldalán megjelenik:
-  **Részletek és frissítés → Frissítés most** (lásd lent, „A program frissítése”). Ehhez a programnak a saját
-  felhasználói **Alkalmazások** mappádban (`~/Applications`) kell lennie, mert a közös **Applications** mappába
-  csak rendszergazda írhat. Kézzel: töltsd le az új DMG-t, és húzd a régi fölé (Cseréld le).
+  **Részletek és frissítés → Frissítés most** (lásd lent, „A program frissítése”). Kézzel (rendszergazda): töltsd le
+  az új DMG-t, és húzd a régi fölé (Cseréld le).
 - **Eltávolítás:** előbb az **Ütemezés** oldalon *Ütemezés törlése*, aztán húzd az alkalmazást a Kukába.
 
 A lenti kézi telepítés Windowsra szól; Macen a fenti lépések elegendők.
@@ -568,15 +567,14 @@ alatt) és *Bekapcsolás*. Parancsablakból:
 
 **A programon belül (ajánlott):** ha a rendszergazda jóváhagyott egy új verziót, a kezelőfelület bal oldalán,
 a név alatt megjelenik: „Új verzió: v… – Jóváhagyta: …”. A **Részletek és frissítés** gomb megmutatja az
-újdonságokat; a **Frissítés most** letölti a telepítőt (néhány perc), ellenőrzi, hogy sértetlen, majd a felület
-bezárul, a program frissül, és 1–2 perc múlva magától újra megnyílik. A beállítások, a letöltött levelek, a
-jelszavak és az ütemezés megmaradnak. Futó letöltés közben nem lehet frissíteni; várd meg a végét. Csak
-jóváhagyott verzió jelenik meg; amit a rendszergazda még nem hagyott jóvá, azt a program nem ajánlja fel.
+újdonságokat; a **Frissítés most** letölti és ellenőrzi az új verziót (néhány másodperc), majd a felület
+újraindul, és új lapon megnyílik. Telepítőt nem futtat, és rendszergazdai jog sem kell hozzá (Windowson és Macen
+sem): az új programkód a felhasználói adatmappába kerül. A beállítások, a letöltött levelek, a jelszavak és az
+ütemezés megmaradnak; az automatikus futás is már az új verziót használja. Futó letöltés közben nem lehet
+frissíteni; várd meg a végét. Amit a rendszergazda még nem hagyott jóvá, azt a program nem ajánlja fel.
 
-Macen ez akkor működik, ha a program a saját **`~/Applications`** mappádban van. Ha a közös **Applications**
-mappában van, a program kiírja, hogy a frissítést rendszergazdának kell telepítenie; ilyenkor a rendszergazda
-egyszer áthelyezheti a saját mappádba (Finder → Ugrás → Saját mappa → Alkalmazások; ha nincs, hozd létre), és
-utána az ütemezést az **Ütemezés → Alkalmaz** gombbal erősítsd meg.
+Ritkán egy új verzió új összetevőt igényel (pl. új Node-ot). Ilyenkor a program kiírja, hogy a teljes
+telepítőt a rendszergazdának kell telepítenie.
 
 **Telepítővel:** töltsd le az új `Tarhely-figyelo-Windows-<verzió>.exe` fájlt, és futtasd a régi fölé. Hogy
 melyik verzió van fent, a kezelőfelület bal felső sarkában, a név alatt látod; az újdonságok:

@@ -24,7 +24,7 @@ import {
 import { keyring } from "../secrets.ts";
 import { loadState, writeFileAtomic } from "../state.ts";
 import { localDate } from "../time.ts";
-import { createUpdater, defaultDownload, defaultFetchJson, defaultSpawnDetached, type Updater } from "../update.ts";
+import { createUpdater, defaultFetchBytes, defaultFetchJson, installDir, programDirOf, type Updater } from "../update.ts";
 import { VERSION } from "../version.ts";
 import type { Credentials, CredentialStore, KeyringAdapter } from "../vendor/tarhely-cli/store/credentials.ts";
 import { type OperationName, type OperationRequest, type Operations } from "./operations.ts";
@@ -48,7 +48,7 @@ export interface ApiDeps {
   readonly now: () => Date;
   /** A programon belüli frissítés (jóváhagyott kiadások). */
   readonly updater: Updater;
-  /** A felület leállítása (a frissítés telepítése előtt). */
+  /** A felület újraindítása (a frissítés élesítése után). */
   readonly requestExit: () => void;
 }
 
@@ -98,22 +98,21 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
     chromiumInstalled: async () => (await import("../vendor/tarhely-cli/browser.ts")).isChromiumInstalled(),
     validTotpSeed: async (value) => (await import("../vendor/tarhely-cli/kau/totp.ts")).isValidTotpSeed(value),
     schedule: {
-      ...systemDeps("wscript.exe", `//B //Nologo "${join(partial.projectDir, "futtatas-rejtett.vbs")}"`, [join(partial.projectDir, "futtatas.sh")]),
+      // Az ütemezés mindig a telepített indítót hívja (az választja ki a frissített kódot).
+      ...systemDeps("wscript.exe", `//B //Nologo "${join(installDir(partial.projectDir), "futtatas-rejtett.vbs")}"`, [
+        join(installDir(partial.projectDir), "futtatas.sh")
+      ]),
       environment: { TARHELY_BEALLITASOK: resolve(partial.configPath) }
     },
     openPath: defaultOpenPath,
     now: () => new Date(),
     updater: createUpdater({
       current: VERSION,
-      projectDir: partial.projectDir,
-      workDir: join(dirname(resolve(partial.configPath)), "frissites"),
-      platform: process.platform,
-      arch: process.arch,
+      baseDir: installDir(partial.projectDir),
+      programDir: programDirOf(partial.configPath),
       fetchJson: defaultFetchJson,
-      download: defaultDownload,
-      spawnDetached: defaultSpawnDetached,
-      now: () => new Date(),
-      pid: process.pid
+      fetchBytes: defaultFetchBytes,
+      now: () => new Date()
     }),
     requestExit: () => {},
     ...partial
@@ -590,7 +589,7 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
             return bad("Most fut egy (ütemezett) letöltés; a frissítést a végén indítsd el.", 409);
           }
           try {
-            return ok(deps.updater.install(() => setTimeout(deps.requestExit, 1500)));
+            return ok(deps.updater.install(() => setTimeout(deps.requestExit, 2500)));
           } catch (error) {
             return bad(describeError(error), 409);
           }

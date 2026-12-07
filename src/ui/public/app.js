@@ -569,15 +569,13 @@ function renderUpdate(u) {
   const offer = u?.ajanlat;
   if (!u || (!offer && u.allapot !== "hiba")) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
-  if (u.allapot === "letoltes") {
-    const progress = h("progress", { max: String(offer.telepito.meret) });
-    progress.value = u.letoltve;
-    box.replaceChildren(h("strong", {}, `Frissítés v${offer.verzio}-ra`), progress, h("small", {}, `Letöltés: ${MB(u.letoltve)} / ${MB(offer.telepito.meret)}`));
+  if (u.allapot === "telepites") {
+    box.replaceChildren(h("strong", {}, `Frissítés v${offer.verzio}-ra…`), h("progress", {}), h("small", {}, "Letöltés és ellenőrzés."));
     return;
   }
-  if (u.allapot === "telepites") {
-    box.replaceChildren(h("strong", {}, `Telepítés: v${offer.verzio}`),
-      h("small", {}, "A felület most bezárul, és a telepítés után (1–2 perc) magától újra megnyílik egy új lapon. Ezt a lapot bezárhatod."));
+  if (u.allapot === "kesz") {
+    box.replaceChildren(h("strong", {}, `Kész: v${offer.verzio}`),
+      h("small", {}, "A felület újraindul az új verzióval, és pár másodperc múlva új lapon nyílik meg. Ezt a lapot bezárhatod."));
     return;
   }
   box.replaceChildren(
@@ -593,7 +591,7 @@ async function showUpdate(u) {
     h("p", {}, `Jelenlegi verzió: v${u.jelenlegi}. Új verzió: v${offer.verzio} (jóváhagyta: ${offer.jovahagyta}).`),
     h("div", { class: "notes" }, offer.jegyzet || "Nincs leírás."),
     u.telepitheto
-      ? h("p", {}, `A telepítő (${MB(offer.telepito.meret)}) letöltése néhány percig tart. Utána a felület bezárul, a program frissül, és magától újra megnyílik. A beállítások, a levelek és az ütemezés megmaradnak.`)
+      ? h("p", {}, "A frissítés néhány másodperc: a program letölti és ellenőrzi az új verziót, majd a felület újraindul. Telepítőt nem futtat, rendszergazdai jog nem kell. A beállítások, a levelek, a jelszavak és az ütemezés megmaradnak.")
       : h("div", { class: "alert warn" }, u.akadaly ?? "Itt nem telepíthető."));
   if (!u.telepitheto) {
     const dialog = document.getElementById("dialog");
@@ -616,16 +614,16 @@ function pollUpdate() {
     try {
       const u = await api("/api/frissites");
       renderUpdate(u);
-      if (u.allapot === "letoltes") pollUpdate();
-    } catch { /* a felület a telepítéshez leállt */ }
-  }, 1500);
+      if (u.allapot === "telepites") pollUpdate();
+    } catch { /* a felület újraindul */ }
+  }, 1000);
 }
 
 async function checkUpdate(now = false) {
   try {
     const u = await api(`/api/frissites${now ? "?most=1" : ""}`);
     renderUpdate(u);
-    if (u.allapot === "letoltes") pollUpdate();
+    if (u.allapot === "telepites") pollUpdate();
   } catch { /* nincs net: nem baj */ }
 }
 
