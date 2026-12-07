@@ -25,4 +25,8 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
       - run: npm run typecheck
+      # macOS-en (Juli gépe) a postafiók-váltás böngészős tesztje is fusson:
+      # ehhez kell a Chromium, máshol a teszt kimarad.
+      - if: runner.os == 'macOS'
+        run: npx playwright install chromium
       - run: npm test
