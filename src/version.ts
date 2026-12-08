@@ -15,5 +15,5 @@ function readVersion(): string {
 
 export const VERSION: string = readVersion();
 
-/** „Tárhely-figyelő 0.5.1” */
+/** „Tárhely-figyelő 0.6.0” */
 export const PRODUCT = `Tárhely-figyelő ${VERSION}`;

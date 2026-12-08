@@ -1,16 +1,18 @@
 # Változások
 
-## Következő verzió (még nincs kiadva)
+## v0.6.0 – 2026-12-08
 
 ### Új
 
-- **Frissítés a programon belül, rendszergazdai jóváhagyással, telepítő nélkül.** Az új verzió kiadás után
-  „jóváhagyásra vár”; a rendszergazda e-mailt kap a GitHubtól, és egy gombbal jóváhagyja. Ezután a kezelőfelület
-  bal oldalán megjelenik: „Új verzió: v… – Jóváhagyta: …”, és a **Frissítés most** gombbal pár másodperc alatt
-  frissíthető. Nem futtat telepítőt, és nem kell hozzá rendszergazdai jog: az ellenőrzött (SHA-256) új programkód a
-  felhasználói adatmappába kerül, és a program a következő indítástól azt használja. Ha egy verzió új
-  összetevőt igényel, a program jelzi, hogy azt a rendszergazdának kell telepítenie.
-- Ehhez a verzióhoz még egyszer teljes telepítés kell (az új indító miatt); utána a frissítés a programon belül megy.
+- **Értesítés az új, jóváhagyott verzióról.** Az új verzió kiadás után „jóváhagyásra vár”; a rendszergazda
+  e-mailt kap a GitHubtól, és egy gombbal jóváhagyja. Ezután a kezelőfelület bal oldalán megjelenik:
+  „Új verzió: v… – Jóváhagyta: …”, a **Részletek** gomb pedig megmutatja az újdonságokat. Az irodában a
+  frissítést a rendszergazda telepíti (Intune-nal, lásd `docs/INTUNE.md`), ezért a program csak jelzi az új
+  verziót, maga nem frissít.
+- **Frissítés a programon belül (alapból kikapcsolva).** A program képes telepítő és rendszergazdai jog nélkül,
+  az ellenőrzött (SHA-256) új programkód letöltésével frissíteni. Ezt a `FRISSITES_KODCSERE` repóváltozó
+  kapcsolja: `nem` értékkel (ez van most beállítva) csak értesít. Ha bekapcsolják, és egy gép mégsem engedi futni
+  az új verziót, a program visszaáll a régire, és jelzi, hogy a frissítést a rendszergazda telepíti.
 
 ## v0.5.1 – 2026-12-07
 
