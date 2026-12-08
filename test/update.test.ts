@@ -162,20 +162,20 @@ describe("frissítés (kódcsere)", () => {
   it("frissítés: letöltés, ujjlenyomat, élesítés, újraindítás", async () => {
     const base = fakeBase();
     const programDir = join(tempDir("frissites-folyamat"), "program");
-    const good = codePackage("0.6.0");
+    const good = codePackage("90.0.0");
     let ready = 0;
     const make = (bytes: Uint8Array, key = KEY) =>
       createUpdater({
-        current: "0.5.0",
+        current: "89.0.0",
         baseDir: base,
         programDir,
-        fetchJson: fakeFetch([release("0.6.0", { digest: sha(good) })], key),
+        fetchJson: fakeFetch([release("90.0.0", { digest: sha(good) })], key),
         fetchBytes: async () => bytes,
-        selfTest: async () => "0.6.0",
+        selfTest: async () => "90.0.0",
         now: () => new Date("2026-12-07T12:00:00Z")
       });
 
-    const tampered = make(codePackage("0.6.0", PKG.dependencies, { "src/hamis.ts": Buffer.from("x") }));
+    const tampered = make(codePackage("90.0.0", PKG.dependencies, { "src/hamis.ts": Buffer.from("x") }));
     assert.equal((await tampered.view()).telepitheto, true);
     tampered.install(() => (ready += 1));
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -196,7 +196,7 @@ describe("frissítés (kódcsere)", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal((await updater.view()).allapot, "kesz");
     assert.equal(ready, 1);
-    assert.equal(activeOverride(base, programDir), join(programDir, "0.6.0"));
+    assert.equal(activeOverride(base, programDir), join(programDir, "90.0.0"));
   });
 
   it("nincs ajánlat vagy fejlesztői példány: nem frissít", async () => {
