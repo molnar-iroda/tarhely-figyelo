@@ -560,6 +560,76 @@ const initial = location.hash.slice(1);
 if (TABS.some(([id]) => id === initial)) S.tab = initial;
 renderNav();
 render();
+// ---------- frissítés (csak a rendszergazda által jóváhagyott verzió) ----------
+
+const MB = (n) => `${Math.round(n / 1024 / 1024)} MB`;
+
+function renderUpdate(u) {
+  const box = document.getElementById("frissites");
+  const offer = u?.ajanlat;
+  if (!u || (!offer && u.allapot !== "hiba")) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  if (u.allapot === "telepites") {
+    box.replaceChildren(h("strong", {}, `Frissítés v${offer.verzio}-ra…`), h("progress", {}), h("small", {}, "Letöltés és ellenőrzés."));
+    return;
+  }
+  if (u.allapot === "kesz") {
+    box.replaceChildren(h("strong", {}, `Kész: v${offer.verzio}`),
+      h("small", {}, "A felület újraindul az új verzióval, és pár másodperc múlva új lapon nyílik meg. Ezt a lapot bezárhatod."));
+    return;
+  }
+  box.replaceChildren(
+    offer ? h("strong", {}, `Új verzió: v${offer.verzio}`) : h("strong", {}, "Frissítés"),
+    offer ? h("small", {}, `Jóváhagyta: ${offer.jovahagyta}${offer.jovahagyasIdeje ? `, ${fmtTime(offer.jovahagyasIdeje)}` : ""}`) : null,
+    u.allapot === "hiba" && u.hiba ? h("small", { style: "color:#ffb3ad" }, u.hiba) : null,
+    offer ? h("button", { class: "btn small", onclick: () => showUpdate(u) }, u.telepitheto ? "Részletek és frissítés" : "Részletek") : null);
+}
+
+async function showUpdate(u) {
+  const offer = u.ajanlat;
+  const body = h("div", {},
+    h("p", {}, `Jelenlegi verzió: v${u.jelenlegi}. Új verzió: v${offer.verzio} (jóváhagyta: ${offer.jovahagyta}).`),
+    h("div", { class: "notes" }, offer.jegyzet || "Nincs leírás."),
+    u.telepitheto
+      ? h("p", {}, "A frissítés néhány másodperc: a program letölti és ellenőrzi az új verziót, majd a felület újraindul. Telepítőt nem futtat, rendszergazdai jog nem kell. A beállítások, a levelek, a jelszavak és az ütemezés megmaradnak.")
+      : h("div", { class: "alert warn" }, u.akadaly ?? "Itt nem telepíthető."));
+  if (!u.telepitheto) {
+    const dialog = document.getElementById("dialog");
+    dialog.replaceChildren(h("h2", {}, `Új verzió: v${offer.verzio}`), body,
+      h("div", { class: "row" }, h("span", { class: "spacer" }), h("button", { class: "btn", onclick: () => dialog.close() }, "Bezárás")));
+    dialog.showModal();
+    return;
+  }
+  if (!(await ask(`Frissítés v${offer.verzio}-ra`, body, "Frissítés most"))) return;
+  try {
+    renderUpdate(await api("/api/frissites", { body: {} }));
+    pollUpdate();
+  } catch (e) { toast(e.message, true); }
+}
+
+let updateTimer = null;
+function pollUpdate() {
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(async () => {
+    try {
+      const u = await api("/api/frissites");
+      renderUpdate(u);
+      if (u.allapot === "telepites") pollUpdate();
+    } catch { /* a felület újraindul */ }
+  }, 1000);
+}
+
+async function checkUpdate(now = false) {
+  try {
+    const u = await api(`/api/frissites${now ? "?most=1" : ""}`);
+    renderUpdate(u);
+    if (u.allapot === "telepites") pollUpdate();
+  } catch { /* nincs net: nem baj */ }
+}
+
+checkUpdate();
+setInterval(() => { if (!document.hidden) checkUpdate(); }, 30 * 60 * 1000);
+
 refreshStatus().then(() => { if (S.status?.muvelet?.running) poll(); });
 S.timer = setInterval(() => { if (!document.hidden && !S.status?.muvelet?.running) refreshStatus(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStatus(); });

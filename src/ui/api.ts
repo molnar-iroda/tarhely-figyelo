@@ -24,6 +24,8 @@ import {
 import { keyring } from "../secrets.ts";
 import { loadState, writeFileAtomic } from "../state.ts";
 import { localDate } from "../time.ts";
+import { createUpdater, defaultFetchBytes, defaultFetchJson, defaultSelfTest, installDir, programDirOf, type Updater } from "../update.ts";
+import { VERSION } from "../version.ts";
 import type { Credentials, CredentialStore, KeyringAdapter } from "../vendor/tarhely-cli/store/credentials.ts";
 import { type OperationName, type OperationRequest, type Operations } from "./operations.ts";
 
@@ -44,6 +46,10 @@ export interface ApiDeps {
   readonly schedule: ScheduleDeps;
   readonly openPath: (path: string) => void;
   readonly now: () => Date;
+  /** A programon belüli frissítés (jóváhagyott kiadások). */
+  readonly updater: Updater;
+  /** A felület újraindítása (a frissítés élesítése után). */
+  readonly requestExit: () => void;
 }
 
 export interface Api {
@@ -92,11 +98,24 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
     chromiumInstalled: async () => (await import("../vendor/tarhely-cli/browser.ts")).isChromiumInstalled(),
     validTotpSeed: async (value) => (await import("../vendor/tarhely-cli/kau/totp.ts")).isValidTotpSeed(value),
     schedule: {
-      ...systemDeps("wscript.exe", `//B //Nologo "${join(partial.projectDir, "futtatas-rejtett.vbs")}"`, [join(partial.projectDir, "futtatas.sh")]),
+      // Az ütemezés mindig a telepített indítót hívja (az választja ki a frissített kódot).
+      ...systemDeps("wscript.exe", `//B //Nologo "${join(installDir(partial.projectDir), "futtatas-rejtett.vbs")}"`, [
+        join(installDir(partial.projectDir), "futtatas.sh")
+      ]),
       environment: { TARHELY_BEALLITASOK: resolve(partial.configPath) }
     },
     openPath: defaultOpenPath,
     now: () => new Date(),
+    updater: createUpdater({
+      current: VERSION,
+      baseDir: installDir(partial.projectDir),
+      programDir: programDirOf(partial.configPath),
+      fetchJson: defaultFetchJson,
+      fetchBytes: defaultFetchBytes,
+      selfTest: defaultSelfTest,
+      now: () => new Date()
+    }),
+    requestExit: () => {},
     ...partial
   };
   const configPath = resolve(deps.configPath);
@@ -560,6 +579,22 @@ export function buildApi(partial: Partial<ApiDeps> & Pick<ApiDeps, "projectDir" 
         case "POST /api/utemezes/torles":
           removeSchedule(deps.schedule);
           return await scheduleView();
+        case "GET /api/frissites":
+          return ok(await deps.updater.view(query.get("most") === "1"));
+        case "POST /api/frissites": {
+          if (deps.operations.view().running) {
+            return bad("Most fut egy művelet; a frissítést a végén indítsd el.", 409);
+          }
+          const lock = lockPath();
+          if (lock !== null && existsSync(lock)) {
+            return bad("Most fut egy (ütemezett) letöltés; a frissítést a végén indítsd el.", 409);
+          }
+          try {
+            return ok(deps.updater.install(() => setTimeout(deps.requestExit, 2500)));
+          } catch (error) {
+            return bad(describeError(error), 409);
+          }
+        }
         case "POST /api/zar-torles": {
           if (deps.operations.view().running) {
             return bad("Most fut egy művelet.", 409);

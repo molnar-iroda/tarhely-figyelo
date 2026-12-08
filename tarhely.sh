@@ -11,4 +11,4 @@ NODE=node
 if [ -f "$DIR/telepitett.txt" ] && [ -z "$TARHELY_BEALLITASOK" ]; then
   export TARHELY_BEALLITASOK="$HOME/Library/Application Support/Tarhely-figyelo/beallitasok.json"
 fi
-exec "$NODE" src/cli.ts "$@"
+exec "$NODE" src/indito.ts "$@"

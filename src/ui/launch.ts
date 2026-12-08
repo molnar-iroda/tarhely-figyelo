@@ -1,6 +1,7 @@
 // A kezelőfelület indítása: ha már fut egy példány, csak megnyitja a böngészőben,
 // különben elindítja a kiszolgálót, és megnyitja a böngészőt.
 
+import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ import { writeCompanyTemplate } from "../companies.ts";
 import { loadConfig } from "../config.ts";
 import { describeError } from "../errors.ts";
 import { writeFileAtomic } from "../state.ts";
+import { installDir } from "../update.ts";
 import { defaultOpenPath } from "./api.ts";
 import { startUi } from "./server.ts";
 
@@ -93,6 +95,7 @@ export async function runUi(options: LaunchOptions): Promise<number> {
   await ensureStarterFiles(options.configPath);
   let ui: Awaited<ReturnType<typeof startUi>> | null = null;
   let stop: () => void = () => {};
+  let restart = false;
   const finished = new Promise<void>((resolveFinished) => {
     stop = resolveFinished;
   });
@@ -103,6 +106,13 @@ export async function runUi(options: LaunchOptions): Promise<number> {
         cliPath: join(PROJECT_DIR, "src", "cli.ts"),
         configPath: resolve(options.configPath),
         port: options.port + offset,
+        deps: {
+          requestExit: () => {
+            say("Frissítés kész: a felület újraindul az új verzióval.");
+            restart = true;
+            stop();
+          }
+        },
         onIdle: () => {
           say("Hosszú tétlenség után leállok. Az asztali ikonnal újra megnyitható.");
           stop();
@@ -128,5 +138,14 @@ export async function runUi(options: LaunchOptions): Promise<number> {
   await finished;
   rmSync(instanceFile(options.configPath), { force: true });
   await ui.close();
+  if (restart) {
+    // Az új példány a telepített indítóval indul, így már a frissített kódot futtatja.
+    spawn(process.execPath, [join(installDir(PROJECT_DIR), "src", "indito.ts"), "felulet", "--beallitasok", resolve(options.configPath)], {
+      cwd: installDir(PROJECT_DIR),
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    }).unref();
+  }
   return 0;
 }
