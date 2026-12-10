@@ -41,8 +41,9 @@ export async function listLetters(session: Session, options: ListOptions): Promi
   for (const mailbox of options.mailboxes) {
     let rows: LetterRow[];
     try {
-      await switchMailbox(session.page, session.sniffed, mailbox, options.step);
-      rows = await apiList(session.page, session.sniffed, mailbox);
+      rows = await withMailbox(session, mailbox, options.step, () =>
+        apiList(session.page, session.sniffed, mailbox)
+      );
     } catch (error) {
       // Listázásnál egy postafiók hibája csak kimarad, a többi listája kell.
       options.step("postafiok", false, `${mailbox.name}: ${error instanceof Error ? error.message : String(error)}`);
@@ -122,8 +123,9 @@ export async function downloadNewLetters(
     let rows: LetterRow[];
     let quotaPercent: number | null;
     try {
-      await switchMailbox(session.page, session.sniffed, mailbox, options.step);
-      rows = await apiList(session.page, session.sniffed, mailbox);
+      rows = await withMailbox(session, mailbox, options.step, () =>
+        apiList(session.page, session.sniffed, mailbox)
+      );
       quotaPercent = await readQuotaPercent(session.page, session.sniffed, mailbox);
       consecutive = 0;
     } catch (error) {
@@ -165,7 +167,9 @@ export async function downloadNewLetters(
       }
       const eid = row.eid as string;
       try {
-        const entry = await downloadOne(session, mailbox, row, eid, options, now);
+        const entry = await retryOnAddressConflict(session, mailbox, options.step, () =>
+          downloadOne(session, mailbox, row, eid, options, now)
+        );
         appendIndex(options.outDir, entry);
         known.add(eid);
         letters.push(entry);
@@ -201,6 +205,47 @@ export async function downloadNewLetters(
     held,
     mailboxFailures
   };
+}
+
+/**
+ * A portál a háttérben (pl. a választó olvasatlan-számlálójához) a többi
+ * postafiók azonosítójával is küld kéréseket, így a lesett address-id egy-egy
+ * pillanatra elcsúszhat. Ilyenkor az apiHeaders biztonsági ellenőrzése megáll
+ * (rossz azonosítóval egy MÁSIK postafiók irata jönne); mi pedig újra
+ * kiválasztjuk a postafiókot, és egyszer újrapróbáljuk.
+ */
+export function isAddressConflict(error: unknown): boolean {
+  return error instanceof Error && error.message.includes("address-id ütközés");
+}
+
+export async function retryOnAddressConflict<T>(
+  session: Pick<Session, "page" | "sniffed">,
+  mailbox: MailboxRef,
+  step: StepFn,
+  action: () => Promise<T>,
+  reselect: () => Promise<void> = () => switchMailbox(session.page, session.sniffed, mailbox, step)
+): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if (!isAddressConflict(error)) {
+      throw error;
+    }
+    step("postafiok", true, `${mailbox.name}: address-id elcsúszott, újraválasztás`);
+    await reselect();
+    return action();
+  }
+}
+
+async function withMailbox<T>(
+  session: Session,
+  mailbox: MailboxRef,
+  step: StepFn,
+  action: () => Promise<T>
+): Promise<T> {
+  const select = () => switchMailbox(session.page, session.sniffed, mailbox, step);
+  await retryOnAddressConflict(session, mailbox, step, select, select);
+  return retryOnAddressConflict(session, mailbox, step, action, select);
 }
 
 async function downloadOne(

@@ -84,7 +84,7 @@ export function composeLetterMail(
     letterDir,
     config.maxAttachmentMb * 1024 * 1024
   );
-  const matched = record.accountant !== "";
+  const matched = record.accountant !== "" || record.mailboxRecipients === true;
   const who = record.company || record.mailbox;
   const deadlineText =
     record.deadline === null
@@ -112,7 +112,14 @@ export function composeLetterMail(
 
   const rows: [string, string][] = [
     ["Cég", record.taxNumber ? `${who} (${record.taxNumber})` : who],
-    ["Felelős könyvelő", matched ? record.accountant : "— nincs a céglistában —"],
+    [
+      "Felelős könyvelő",
+      record.accountant !== ""
+        ? record.accountant
+        : record.mailboxRecipients === true
+          ? "— a Postafiókok lapon beállított címzett —"
+          : "— nincs a céglistában —"
+    ],
     ["Feladó", record.sender],
     ["Tárgy", record.subject],
     ["Dokumentum típusa", record.type],

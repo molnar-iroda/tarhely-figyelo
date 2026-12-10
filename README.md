@@ -5,8 +5,8 @@
 </p>
 <p align="center">
   <sub>A legfrissebb kiadás oldalára visz; ott a fájlnév a verziószámot is mutatja:
-  <code>Tarhely-figyelo-Windows-0.6.0.exe</code>, <code>Tarhely-figyelo-Mac-AppleSilicon-0.6.0.dmg</code> (M-chip),
-  <code>Tarhely-figyelo-Mac-Intel-0.6.0.dmg</code> (régebbi Intel-processzoros Mac)
+  <code>Tarhely-figyelo-Windows-0.6.1.exe</code>, <code>Tarhely-figyelo-Mac-AppleSilicon-0.6.1.dmg</code> (M-chip),
+  <code>Tarhely-figyelo-Mac-Intel-0.6.1.dmg</code> (régebbi Intel-processzoros Mac)
   · <a href="https://github.com/molnar-iroda/tarhely-figyelo/releases">minden kiadás</a> · <a href="VALTOZASOK.md">változások</a></sub>
 </p>
 

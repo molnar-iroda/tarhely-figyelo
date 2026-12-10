@@ -4,8 +4,10 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
+import type { Company } from "./companies.ts";
+import { matchByContent, matchByMailbox } from "./companies.ts";
 import type { Config } from "./config.ts";
-import { sameMailbox } from "./mailbox-rules.ts";
+import { isSharedMailbox, sameMailbox } from "./mailbox-rules.ts";
 import type { MailSender } from "./mailer.ts";
 import { composeNotice } from "./mailer.ts";
 import { writeFileAtomic } from "./state.ts";
@@ -32,8 +34,36 @@ export interface NotifyReport {
   readonly failures: readonly string[];
 }
 
+/**
+ * Kinek menjen a letöltés nélküli értesítés: a „csak értesítés” postafiók
+ * címzettjeinek; típus szerinti értesítésnél a postafiókra beállított
+ * címzetteknek, különben a céglista szerinti könyvelőnek (közös postafióknál a
+ * levél adataiban álló adószám vagy cégnév szerint), végül az alapértelmezett
+ * címzettnek.
+ */
+export function noticeTarget(
+  letter: HeldLetter,
+  config: Config,
+  companies: readonly Company[]
+): { readonly to: readonly string[]; readonly company: Company | null } {
+  const rule = config.mailboxRules.find((item) => item.mode !== "kihagy" && sameMailbox(item.mailbox, letter.mailbox));
+  if (rule !== undefined && rule.recipients.length > 0) {
+    return { to: rule.recipients, company: null };
+  }
+  const row = letter.row;
+  const company = isSharedMailbox(letter.mailbox, config)
+    ? matchByContent([row.recipient, row.desc, row.senderFull].join("\n"), companies)
+    : (matchByMailbox(letter.mailbox, companies) ??
+      matchByContent([row.recipient, row.desc].join("\n"), companies));
+  if (company !== null && company.emails.length > 0) {
+    return { to: company.emails, company };
+  }
+  return { to: config.defaultRecipients, company: null };
+}
+
 export async function notifyHeldLetters(options: {
   readonly config: Config;
+  readonly companies?: readonly Company[];
   readonly held: readonly HeldLetter[];
   readonly path: string;
   readonly sender: MailSender;
@@ -50,12 +80,13 @@ export async function notifyHeldLetters(options: {
     if (letter.action !== "notify" || eid === null || state.letters[eid] !== undefined) {
       continue;
     }
-    const rule = config.mailboxRules.find((item) => item.mode === "ertesites" && sameMailbox(item.mailbox, letter.mailbox));
-    const to = rule?.recipients ?? config.defaultRecipients;
+    const { to, company } = noticeTarget(letter, config, options.companies ?? []);
     const row = letter.row;
-    const mail = composeNotice(to, `Tárhely – értesítés – ${letter.mailbox} – ${row.desc || row.type || "új üzenet"}`.slice(0, 200), [
+    const who = company === null ? letter.mailbox : `${company.name} (${letter.mailbox})`;
+    const mail = composeNotice(to, `Tárhely – értesítés – ${who} – ${row.desc || row.type || "új üzenet"}`.slice(0, 200), [
       `Új üzenet érkezett a(z) ${letter.mailbox} tárhelyére.`,
-      "A beállítás szerint a program ezt az üzenetet NEM töltötte le és nem nyitotta meg, tehát az átvétel nem történt meg. Ha kell, a tárhelyen nyisd meg.",
+      ...(company === null ? [] : [`Cég: ${company.name}${company.taxNumber ? ` (${company.taxNumber})` : ""}`]),
+      `A beállítás szerint${letter.reason === "" ? "" : ` (${letter.reason})`} a program ezt az üzenetet NEM töltötte le és nem nyitotta meg, tehát az átvétel nem történt meg. Ha kell, a tárhelyen nyisd meg.`,
       `Feladó: ${row.senderFull || row.sender}`,
       `Tárgy: ${row.desc}`,
       `Dokumentum típusa: ${row.type}`,

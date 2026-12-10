@@ -81,7 +81,7 @@ export async function downloadFromPortal(
     readonly dataDir: string;
     readonly since: string | null;
     readonly max: number;
-    readonly config: Pick<Config, "mailboxRules" | "skipMailboxes" | "skipTypes">;
+    readonly config: Pick<Config, "mailboxRules" | "skipMailboxes" | "skipTypes" | "notifyTypes">;
   }
 ): Promise<DownloadResult> {
   const reporter = reporterFor(options);
@@ -102,9 +102,13 @@ export async function downloadFromPortal(
           return { action: "notify", reason: "csak értesítés (postafiók-beállítás)" };
         }
         const pattern = matchingType(options.config.skipTypes, row.type, row.desc);
-        return pattern === undefined
+        if (pattern !== undefined) {
+          return { action: "skip", reason: `kihagyott típus („${pattern}”)` };
+        }
+        const notify = matchingType(options.config.notifyTypes, row.type, row.desc);
+        return notify === undefined
           ? { action: "download" }
-          : { action: "skip", reason: `kihagyott típus („${pattern}”)` };
+          : { action: "notify", reason: `csak értesítés típus („${notify}”)` };
       };
       return downloadNewLetters(session, {
         mailboxes: active.map((plan) => plan.mailbox),
