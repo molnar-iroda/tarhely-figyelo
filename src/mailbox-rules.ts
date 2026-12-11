@@ -77,6 +77,16 @@ export function matchingType(patterns: readonly string[], type: string, desc: st
   });
 }
 
+/**
+ * Közös postafióknál a tartalom szerinti cégkereséshez: a postafiók gazdájának
+ * adószáma szinte minden levél tárgyában ott áll („27532636 - … - Értesítés
+ * ellenőrzésről”), ezért azt kihagyjuk, hogy az ügyfélcég adószáma döntsön.
+ */
+export function withoutMailboxOwner<T extends { readonly torzsszam: string | null }>(mailboxName: string, companies: readonly T[]): T[] {
+  const owner = mailboxKey(mailboxName);
+  return companies.filter((company) => company.torzsszam !== owner);
+}
+
 /** Közös (meghatalmazotti) postafiók-e: itt a levél tartalma dönti el, melyik cégé. */
 export function isSharedMailbox(mailboxName: string, config: Pick<Config, "sharedMailboxes">): boolean {
   return config.sharedMailboxes.some((pattern) => matchesSkipPattern(mailboxName, pattern));

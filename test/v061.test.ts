@@ -105,6 +105,35 @@ describe("közös (meghatalmazotti) postafiók", () => {
     assert.equal(state.letters.F1?.matchedBy, "tartalom");
   });
 
+  it("a postafiók gazdájának adószáma a tárgyban nem viszi el a levelet (Juli 12-11, INGÉFO)", async () => {
+    const owner = { name: "Molnár & Partners Business Solutions Kft.", taxNumber: "27532636-2-08", torzsszam: "27532636", accountant: "MP", emails: ["mp@example.com"], row: 4 };
+    const client = { name: "INGÉFO Kft.", taxNumber: "11121079-2-08", torzsszam: "11121079", accountant: "Ingéfo Felelős", emails: ["ingefo@example.com"], row: 5 };
+    const config = testConfig(tempDir("kozos-gazda"), { skipTypes: [], sharedMailboxes: ["27532636"] });
+    const tarhelyDir = join(config.dataDir, "tarhely");
+    writeTarhely(tarhelyDir, [
+      {
+        eid: "G1",
+        mailbox: "27532636 - Molnár & Partners Business Solutions Korlátolt",
+        desc: "27532636 - Molnár & Partners Business Solutions Korlátolt - Adóhatósági irat",
+        text: "MEGBÍZÓLEVÉL Az ellenőrzés alá vont adózó neve: INGÉFO Kft. Adóazonosító száma: 11121079-2-08"
+      }
+    ]);
+    const out = sender();
+    await processLetters({
+      config, companies: [owner, client], tarhelyDir, statePath: join(config.dataDir, "allapot.json"), logPath: config.logPath, sender: out, proba: false, log: () => {}
+    });
+    assert.deepEqual(out.sent[0]?.to, ["ingefo@example.com"]);
+
+    const held: HeldLetter = {
+      mailbox: "27532636 - Molnár & Partners Business Solutions Korlátolt",
+      row: row("G2", "Ellenorzes", "27532636 - Molnár & Partners Business Solutions Korlátolt - Értesítés ellenőrzésről"),
+      action: "notify",
+      reason: ""
+    };
+    // a tárgyból csak a gazda adószáma derül ki: nem a gazda felelőse, hanem az alapértelmezett címzett kapja
+    assert.deepEqual(noticeTarget(held, config, [owner, client]).to, ["iroda@example.com"]);
+  });
+
   it("a postafiókra beállított címzettnek küldött levél nem „NINCS FELELŐS”", async () => {
     const config = testConfig(tempDir("cimzett"), {
       skipTypes: [],

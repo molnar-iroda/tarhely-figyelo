@@ -11,7 +11,7 @@ import { matchByContent, matchByMailbox } from "./companies.ts";
 import type { Config } from "./config.ts";
 import { findDeadline } from "./deadline.ts";
 import { LogLockedError, upsertLogRows } from "./excel-log.ts";
-import { isSharedMailbox, matchingType, recipientsFor } from "./mailbox-rules.ts";
+import { isSharedMailbox, matchingType, recipientsFor, withoutMailboxOwner } from "./mailbox-rules.ts";
 import { textOfFiles } from "./letter-text.ts";
 import type { MailSender } from "./mailer.ts";
 import { composeLetterMail } from "./mailer.ts";
@@ -85,7 +85,9 @@ async function buildRecord(entry: IndexEntry, options: ProcessOptions): Promise<
   // Közös (meghatalmazotti) postafióknál – pl. az iroda saját tárhelyén – a
   // levél egy ügyfélcégé: ott a tartalom dönt, a postafiók neve csak tartalék.
   const shared = isSharedMailbox(entry.mailbox, config);
-  let company = shared ? matchByContent(fullText, companies) : matchByMailbox(entry.mailbox, companies);
+  let company = shared
+    ? matchByContent(fullText, withoutMailboxOwner(entry.mailbox, companies))
+    : matchByMailbox(entry.mailbox, companies);
   let matchedBy: LetterRecord["matchedBy"] = company === null ? null : shared ? "tartalom" : "postafiok";
   if (company === null) {
     company = shared ? matchByMailbox(entry.mailbox, companies) : matchByContent(fullText, companies);

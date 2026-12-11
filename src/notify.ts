@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { Company } from "./companies.ts";
 import { matchByContent, matchByMailbox } from "./companies.ts";
 import type { Config } from "./config.ts";
-import { isSharedMailbox, sameMailbox } from "./mailbox-rules.ts";
+import { isSharedMailbox, sameMailbox, withoutMailboxOwner } from "./mailbox-rules.ts";
 import type { MailSender } from "./mailer.ts";
 import { composeNotice } from "./mailer.ts";
 import { writeFileAtomic } from "./state.ts";
@@ -52,7 +52,7 @@ export function noticeTarget(
   }
   const row = letter.row;
   const company = isSharedMailbox(letter.mailbox, config)
-    ? matchByContent([row.recipient, row.desc, row.senderFull].join("\n"), companies)
+    ? matchByContent([row.recipient, row.desc, row.senderFull].join("\n"), withoutMailboxOwner(letter.mailbox, companies))
     : (matchByMailbox(letter.mailbox, companies) ??
       matchByContent([row.recipient, row.desc].join("\n"), companies));
   if (company !== null && company.emails.length > 0) {

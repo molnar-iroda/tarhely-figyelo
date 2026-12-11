@@ -24,7 +24,8 @@
 - **Közös (meghatalmazotti) postafiókok** (Juli 12-10, 1. és 3. kérdés): az iroda saját tárhelyére több ügyfél
   levele is érkezik. Az itt megadott postafiókoknál a levelet a tartalma (adószám, cégnév) rendeli céghez, és a
   céglista szerinti felelős kapja, akkor is, ha az ügyfél saját postafiókja ki van hagyva. Ha a cég nem derül ki,
-  a postafiókra beállított címzett, ennek híján az alapértelmezett címzett kapja.
+  a postafiókra beállított címzett, ennek híján az alapértelmezett címzett kapja. A közös postafiók saját adószáma
+  (amely a NAV-levelek tárgyában mindig ott áll) nem dönt: az ügyfélcég adószáma számít (Juli 12-11, INGÉFO).
 
 ## v0.6.0 – 2026-12-08
 
