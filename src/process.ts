@@ -11,7 +11,7 @@ import { matchByContent, matchByMailbox } from "./companies.ts";
 import type { Config } from "./config.ts";
 import { findDeadline } from "./deadline.ts";
 import { LogLockedError, upsertLogRows } from "./excel-log.ts";
-import { matchingType, recipientsFor } from "./mailbox-rules.ts";
+import { isSharedMailbox, matchingType, recipientsFor, withoutMailboxOwner } from "./mailbox-rules.ts";
 import { textOfFiles } from "./letter-text.ts";
 import type { MailSender } from "./mailer.ts";
 import { composeLetterMail } from "./mailer.ts";
@@ -82,11 +82,16 @@ async function buildRecord(entry: IndexEntry, options: ProcessOptions): Promise<
   }
   const fullText = [entry.desc, entry.type, entry.note ?? "", text].join("\n");
 
-  let company = matchByMailbox(entry.mailbox, companies);
-  let matchedBy: LetterRecord["matchedBy"] = company === null ? null : "postafiok";
+  // Közös (meghatalmazotti) postafióknál – pl. az iroda saját tárhelyén – a
+  // levél egy ügyfélcégé: ott a tartalom dönt, a postafiók neve csak tartalék.
+  const shared = isSharedMailbox(entry.mailbox, config);
+  let company = shared
+    ? matchByContent(fullText, withoutMailboxOwner(entry.mailbox, companies))
+    : matchByMailbox(entry.mailbox, companies);
+  let matchedBy: LetterRecord["matchedBy"] = company === null ? null : shared ? "tartalom" : "postafiok";
   if (company === null) {
-    company = matchByContent(fullText, companies);
-    matchedBy = company === null ? null : "tartalom";
+    company = shared ? matchByMailbox(entry.mailbox, companies) : matchByContent(fullText, companies);
+    matchedBy = company === null ? null : shared ? "postafiok" : "tartalom";
   }
 
   const skipPattern = matchingType(config.skipTypes, entry.type, entry.desc);
@@ -97,7 +102,10 @@ async function buildRecord(entry: IndexEntry, options: ProcessOptions): Promise<
       : downloadOnly !== undefined
         ? `letöltve, nem továbbítandó („${downloadOnly}”)`
         : null;
-  const mailboxRecipients = recipientsFor(entry.mailbox, config);
+  // Közös postafióknál a tartalom szerint megtalált cég könyvelője kapja;
+  // a postafiókra beállított címzett csak akkor, ha a cég nem derül ki.
+  const mailboxRecipients =
+    shared && matchedBy === "tartalom" ? [] : recipientsFor(entry.mailbox, config);
   const downloadedAt = new Date(entry.downloadedAt);
   const deadline = findDeadline(
     fullText,
@@ -113,6 +121,7 @@ async function buildRecord(entry: IndexEntry, options: ProcessOptions): Promise<
     taxNumber: company?.taxNumber ?? "",
     accountant: company?.accountant ?? "",
     matchedBy,
+    ...(mailboxRecipients.length > 0 ? { mailboxRecipients: true } : {}),
     recipients:
       mailboxRecipients.length > 0
         ? [...mailboxRecipients]
@@ -223,7 +232,9 @@ export async function processLetters(options: ProcessOptions): Promise<ProcessRe
   return {
     newLetters: fresh.length,
     emailed,
-    unmatched: fresh.filter((record) => record.accountant === "").length,
+    unmatched: fresh.filter(
+      (record) => record.accountant === "" && record.mailboxRecipients !== true && record.emailStatus !== "kihagyva"
+    ).length,
     skipped: fresh.filter((record) => record.emailStatus === "kihagyva").length,
     emailFailures,
     logError

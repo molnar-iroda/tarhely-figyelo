@@ -1,5 +1,32 @@
 # Változások
 
+## v0.6.1 – 2026-12-10
+
+### Javítások (Juli 12-08 – 12-10-i tesztfutásai alapján)
+
+- **„address-id ütközés” letöltési hiba** (Juli 12-10, 13995858): sok postafióknál a portál a háttérben a többi
+  postafiók azonosítójával is küld kéréseket, és a program biztonsági ellenőrzése ilyenkor megállította a levél
+  letöltését. Most a program újra kiválasztja a postafiókot, és egyszer újrapróbálja; a postafiók-váltás után
+  pedig kifejezetten a várt azonosítóra vár. Az ellenőrzés megmarad: másik cég irata nem töltődhet le.
+- **A „Kihagyott üzenettípusok” toleránsabb** (Juli 12-08/12-09: „a feladás igazolás most is megjön”): a portál a
+  típust egybeírva adja („FeladasiIgazolas”); eddig a „Feladás igazolás” beírás nem illeszkedett rá, csak a
+  „Feladási igazolás”. Most szavanként is illeszt, és a rag nem számít (pl. „ellenőrzés” = „ellenőrzésről”).
+- **„[NINCS FELELŐS]” csak akkor, ha tényleg nincs**: ha a Postafiókok lapon a postafiókhoz címzett van beállítva,
+  a levél nem kap „[NINCS FELELŐS]” jelölést, és nem számít bele a „céghez nem rendelhető” számba. A szűrő miatt
+  kihagyott levelek sem számítanak bele.
+
+### Új
+
+- **Csak értesítés, letöltés nélkül – típus szerint** (Juli 12-08/12-10: ellenőrzés-értesítő): a Beállítások /
+  Letöltés részben megadható, mely típusokat NE töltse le a program (nincs átvétel), csak e-mailben jelezze, hogy
+  megjöttek, pl. „Ellenőrzés” vagy „Értesítés ellenőrzésről”. A jelzést a postafiókra beállított címzett, különben
+  a céglista szerinti felelős, végül az alapértelmezett címzett kapja.
+- **Közös (meghatalmazotti) postafiókok** (Juli 12-10, 1. és 3. kérdés): az iroda saját tárhelyére több ügyfél
+  levele is érkezik. Az itt megadott postafiókoknál a levelet a tartalma (adószám, cégnév) rendeli céghez, és a
+  céglista szerinti felelős kapja, akkor is, ha az ügyfél saját postafiókja ki van hagyva. Ha a cég nem derül ki,
+  a postafiókra beállított címzett, ennek híján az alapértelmezett címzett kapja. A közös postafiók saját adószáma
+  (amely a NAV-levelek tárgyában mindig ott áll) nem dönt: az ügyfélcég adószáma számít (Juli 12-11, INGÉFO).
+
 ## v0.6.0 – 2026-12-08
 
 ### Új

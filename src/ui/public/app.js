@@ -311,7 +311,7 @@ async function renderLetters() {
 
 // ---------- Beállítások ----------
 
-const LISTS = ["kihagyott_postafiokok", "kihagyott_tipusok", "csak_letoltes_tipusok", "alapertelmezett_cimzett", "titkos_masolat", "hiba_ertesites", "extra_munkaszuneti_napok", "extra_munkanapok"];
+const LISTS = ["kihagyott_postafiokok", "kozos_postafiokok", "kihagyott_tipusok", "ertesites_tipusok", "csak_letoltes_tipusok", "alapertelmezett_cimzett", "titkos_masolat", "hiba_ertesites", "extra_munkaszuneti_napok", "extra_munkanapok"];
 const asLines = (v) => (Array.isArray(v) ? v : v ? [v] : []).join("\n");
 // Csak sortörésnél vágunk: a cégnevekben lehet vessző. (Az e-mail címeket a program a vesszőnél is szétválasztja.)
 const fromLines = (s) => s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
@@ -343,7 +343,9 @@ async function renderSettings() {
     section("Letöltés", "Mit és mettől töltsön le.",
       text("kezdo_datum", "Kezdő dátum", "Az ekkortól érkezett leveleket tölti le az első futáskor. A letöltés átvételnek számít!", cfg.kezdo_datum ?? "", "date"),
       area("kihagyott_postafiokok", "Kihagyott postafiókok", "Egy sor egy postafiók: elég a 8 jegyű adószám, vagy a név egy része. Postafiókonként a „Postafiókok” lapon is beállíthatod.", cfg.kihagyott_postafiokok),
-      area("kihagyott_tipusok", "Kihagyott üzenettípusok", "Egy sor egy típus. Ezeket a program le sem tölti (nincs átvétel), és nem küldi tovább.", cfg.kihagyott_tipusok),
+      area("kihagyott_tipusok", "Kihagyott üzenettípusok", "Egy sor egy típus, pl. Feladási igazolás. Ezeket a program le sem tölti (nincs átvétel), és nem küldi tovább. Ékezet, kis-nagybetű és rag nem számít.", cfg.kihagyott_tipusok),
+      area("kozos_postafiokok", "Közös (meghatalmazotti) postafiókok", "Egy sor egy postafiók (elég a 8 jegyű adószám), pl. az iroda saját tárhelye. Ide több cég levele érkezik: a program a levélben álló adószám vagy cégnév szerint keresi meg a céget a céglistában, és annak felelőse kapja.", cfg.kozos_postafiokok),
+      area("ertesites_tipusok", "Csak értesítés, letöltés nélkül", "Egy sor egy típus, pl. Ellenőrzés vagy Értesítés ellenőrzésről. Ezeket a program NEM tölti le (nincs átvétel), csak e-mailben jelzi, hogy megjöttek: a postafiókra beállított címzettnek, különben a céglista szerinti felelősnek, ha az nem derül ki, az alapértelmezett címzettnek.", cfg.ertesites_tipusok),
       area("csak_letoltes_tipusok", "Letölti, de nem küldi tovább", "Egy sor egy típus, pl. KNYLEK. Ezeket a program letölti (megnyitja), de senkinek nem küld róluk e-mailt.", cfg.csak_letoltes_tipusok),
       h("div", { class: "two" }, text("max_csatolmany_mb", "Legnagyobb csatolmány (MB)", "", cfg.max_csatolmany_mb ?? 20, "number"), text("max_level_futasonkent", "Legfeljebb ennyi levél futásonként", "", cfg.max_level_futasonkent ?? 200, "number"))),
     section("Munkarend", "A határidő-számításhoz: a törvényi ünnepeket a program ismeri.",

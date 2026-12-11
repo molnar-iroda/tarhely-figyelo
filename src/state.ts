@@ -26,6 +26,8 @@ export interface LetterRecord {
   readonly accountant: string;
   /** Hogyan rendeltük céghez: a postafiók vagy a dokumentum tartalma alapján. */
   readonly matchedBy: "postafiok" | "tartalom" | null;
+  /** A címzettet a „Postafiókok” lap beállítása adta (nem a céglista). */
+  readonly mailboxRecipients?: boolean;
   readonly recipients: readonly string[];
   readonly subject: string;
   readonly type: string;

@@ -56,6 +56,8 @@ export function testConfig(baseDir: string, overrides: Partial<Config> = {}): Co
     skipMailboxes: ["Értesítési tárhely"],
     skipTypes: ["Feladási igazolás"],
     downloadOnlyTypes: [],
+    notifyTypes: [],
+    sharedMailboxes: [],
     mailboxRules: [],
     defaultRecipients: ["iroda@example.com"],
     bcc: [],

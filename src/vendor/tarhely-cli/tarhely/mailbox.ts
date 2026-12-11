@@ -44,8 +44,10 @@ export async function switchMailbox(
   // A váltás után az address-id frissül; amíg nem, a lekérdezés a MÁSIK postafiók
   // iratait adná vissza. Ha nem jön, az apiHeaders kereszt-ellenőrzése állítja
   // meg a futást.
+  // A várt azonosítóra várunk (nem csak bármilyen változásra): a portál
+  // háttérkérései más postafiókok azonosítóját is mutathatják.
   for (let tick = 0; tick < 20; tick += 1) {
-    if (sniffed.addressId !== previousAddressId) {
+    if (sniffed.addressId === mailbox.addressId && (tick > 0 || previousAddressId !== mailbox.addressId)) {
       break;
     }
     await page.waitForTimeout(500);

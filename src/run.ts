@@ -149,6 +149,7 @@ export async function runOnce(options: RunOptions): Promise<number> {
         }
         const notices = await notifyHeldLetters({
           config,
+          companies,
           held: result.held,
           path: join(config.dataDir, options.proba ? "ertesitesek-proba.json" : "ertesitesek.json"),
           sender,

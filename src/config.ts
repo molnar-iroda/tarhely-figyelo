@@ -48,6 +48,14 @@ export interface Config {
   readonly skipTypes: readonly string[];
   /** Ezeket letölti (megnyitja), de nem küldi tovább senkinek. */
   readonly downloadOnlyTypes: readonly string[];
+  /** Ezeket NEM tölti le (nincs átvétel), csak értesítést küld róluk (pl. „Értesítés ellenőrzésről”). */
+  readonly notifyTypes: readonly string[];
+  /**
+   * Közös (meghatalmazotti) postafiókok, pl. az iroda saját tárhelye: ide több cég
+   * levelei érkeznek, ezért a levelet a TARTALMA (adószám, cégnév) rendeli céghez,
+   * nem a postafiók neve.
+   */
+  readonly sharedMailboxes: readonly string[];
   readonly mailboxRules: readonly MailboxRule[];
   readonly defaultRecipients: readonly string[];
   /** A ténylegesen használt titkos másolat (üres, ha a kapcsoló ki van kapcsolva). */
@@ -236,6 +244,8 @@ export function parseConfig(raw: string, path: string): Config {
     skipMailboxes: list(root, "kihagyott_postafiokok"),
     skipTypes: list(root, "kihagyott_tipusok"),
     downloadOnlyTypes: list(root, "csak_letoltes_tipusok"),
+    notifyTypes: list(root, "ertesites_tipusok"),
+    sharedMailboxes: list(root, "kozos_postafiokok"),
     mailboxRules: mailboxRules(root),
     defaultRecipients,
     bcc: bccEnabled ? emails(root, "titkos_masolat") : [],

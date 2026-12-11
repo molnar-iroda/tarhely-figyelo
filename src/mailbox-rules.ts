@@ -47,13 +47,49 @@ export function matchesSkipPattern(mailboxName: string, pattern: string): boolea
   return needle !== "" && fold(mailboxName).includes(needle);
 }
 
-/** Az üzenettípus vagy a leírás illeszkedik-e valamelyik mintára (ékezet- és szóközfüggetlenül). */
+const words = (value: string) =>
+  stripAccents(value)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "");
+
+// A portál a típust egybeírva adja („FeladasiIgazolas”), a felhasználó pedig
+// ragozva vagy kicsit másképp írja be („Feladás igazolás”, „ellenőrzés”): ezért
+// szavanként is illesztünk, a szó eleje elég. Az egészen rövid szavakat (a, az,
+// és) nem vesszük figyelembe, különben szinte minden levélre illeszkedne.
+function wordsMatch(needleWords: readonly string[], haystackWords: readonly string[]): boolean {
+  const significant = needleWords.filter((word) => word.length >= 3);
+  if (significant.length === 0) {
+    return false;
+  }
+  return significant.every((needle) => haystackWords.some((word) => word.startsWith(needle)));
+}
+
+/** Az üzenettípus vagy a leírás illeszkedik-e valamelyik mintára (ékezet-, szóköz- és ragfüggetlenül). */
 export function matchingType(patterns: readonly string[], type: string, desc: string): string | undefined {
   const haystack = compact(`${type} ${desc}`);
+  // „FeladasiIgazolas” → „feladasi igazolas”: a típusnév szavakra bontva.
+  const typeSplit = type.replace(/([a-záéíóöőúüű])([A-ZÁÉÍÓÖŐÚÜŰ])/g, "$1 $2");
+  const haystackWords = words(`${typeSplit} ${desc}`);
   return patterns.find((pattern) => {
     const needle = compact(pattern);
-    return needle !== "" && haystack.includes(needle);
+    return needle !== "" && (haystack.includes(needle) || wordsMatch(words(pattern), haystackWords));
   });
+}
+
+/**
+ * Közös postafióknál a tartalom szerinti cégkereséshez: a postafiók gazdájának
+ * adószáma szinte minden levél tárgyában ott áll („27532636 - … - Értesítés
+ * ellenőrzésről”), ezért azt kihagyjuk, hogy az ügyfélcég adószáma döntsön.
+ */
+export function withoutMailboxOwner<T extends { readonly torzsszam: string | null }>(mailboxName: string, companies: readonly T[]): T[] {
+  const owner = mailboxKey(mailboxName);
+  return companies.filter((company) => company.torzsszam !== owner);
+}
+
+/** Közös (meghatalmazotti) postafiók-e: itt a levél tartalma dönti el, melyik cégé. */
+export function isSharedMailbox(mailboxName: string, config: Pick<Config, "sharedMailboxes">): boolean {
+  return config.sharedMailboxes.some((pattern) => matchesSkipPattern(mailboxName, pattern));
 }
 
 type RuleConfig = Pick<Config, "mailboxRules" | "skipMailboxes">;
